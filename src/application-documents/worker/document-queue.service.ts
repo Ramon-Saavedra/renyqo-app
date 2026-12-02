@@ -39,6 +39,7 @@ export class DocumentQueueService implements OnModuleDestroy {
   }
   onModuleDestroy(): void {
     this.stop();
+    this.client.destroy();
   }
 
   async run(): Promise<void> {

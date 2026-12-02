@@ -175,7 +175,10 @@ describe('Private document storage', () => {
           { Key: 'GuardDutyMalwareScanStatus', Value: 'NO_THREATS_FOUND' },
         ],
       })
-      .mockResolvedValueOnce({ Body: Readable.from(Buffer.from('file')) });
+      .mockResolvedValueOnce({
+        ...head(),
+        Body: Readable.from(Buffer.from('file')),
+      });
     const stream = await storage.download(file);
     expect(stream.getHeaders().disposition).toBe(
       'attachment; filename="document.pdf"',
@@ -184,5 +187,34 @@ describe('Private document storage', () => {
     if (!(command instanceof GetObjectCommand))
       throw new Error('Expected exact-version download');
     expect(command.input.VersionId).toBe(file.versionId);
+  });
+  it('discovers only a metadata-bound version for an unattached attempt', async () => {
+    mockSend.mockResolvedValueOnce(head());
+    await expect(
+      storage.recoverVersion({ ...file, versionId: null, etag: null }),
+    ).resolves.toMatchObject({ versionId: file.versionId, etag: file.etag });
+    const command = mockSend.mock.calls[0][0];
+    expect(command).toBeInstanceOf(HeadObjectCommand);
+    expect((command as HeadObjectCommand).input.VersionId).toBeUndefined();
+  });
+  it.each([{ VersionId: 'null' }, { Metadata: {} }, { ContentLength: 900 }])(
+    'does not bind invalid recovery evidence %j',
+    async (overrides) => {
+      mockSend.mockResolvedValueOnce(head(overrides));
+      await expect(storage.recoverVersion(file)).resolves.toBeNull();
+    },
+  );
+  it('destroys a GET stream whose exact version differs from the authorized version', async () => {
+    const source = Readable.from('private bytes');
+    mockSend
+      .mockResolvedValueOnce(head())
+      .mockResolvedValueOnce({
+        TagSet: [
+          { Key: 'GuardDutyMalwareScanStatus', Value: 'NO_THREATS_FOUND' },
+        ],
+      })
+      .mockResolvedValueOnce({ ...head({ VersionId: 'wrong' }), Body: source });
+    await expect(storage.download(file)).rejects.toThrow('version mismatch');
+    expect(source.destroyed).toBe(true);
   });
 });

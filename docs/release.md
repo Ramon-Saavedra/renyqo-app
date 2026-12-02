@@ -207,9 +207,9 @@ dispatch until that forward image is healthy.
 The worker shares the API image and uses a different command. It does not
 listen on a port. It validates `DOCUMENTS_S3_BUCKET`,
 `DOCUMENTS_AWS_ACCOUNT_ID`, `DOCUMENTS_GUARDDUTY_PLAN_ARN`,
-`DOCUMENTS_SCAN_QUEUE_URL`, and `DATABASE_URL` before polling, and it exits
+`DOCUMENTS_SCAN_QUEUE_URL`, and `DOCUMENT_WORKER_DATABASE_URL` before polling, and it exits
 when that configuration is absent. `SIGTERM` and `SIGINT` stop new receives,
-drain in-flight work, and close Prisma.
+drain in-flight work, and close the dedicated document pool.
 
 Start it after the API release, only when the bucket, queue, and IAM
 prerequisites in [Application documents](application-documents.md) are already
@@ -224,8 +224,12 @@ mature production deployment. This procedure does not change either one.
 
 The dedicated migration image `migrate` target runs as user `migrate` (uid
 1001). It still contains the full development dependency tree, because that
-stage follows a full `npm ci`. The API image remains the production stage and
-does not contain the Prisma CLI. `DATABASE_URL` is supplied only when the
+stage follows a full `npm ci`. The API and worker share the production stage.
+Despite `npm ci --omit=dev`, the optional peer of `@prisma/client` installs
+Prisma CLI and its transitive dependencies in that image. Neither runtime may
+use deployment credentials or invoke migrations. Dependency removal/remediation
+belongs to the separate security work; do not infer minimal contents from the
+omit flag. `DATABASE_URL` is supplied only when the
 container runs. The CI `--network host` invocation is not a production network
 setup.
 
@@ -243,3 +247,7 @@ compatibility remains the migration command's exit code. Readiness uses a
 dedicated bounded PostgreSQL pool, isolated from the application's Prisma pool.
 Post-deploy verification is the migration exit code, then liveness, then
 readiness, before traffic.
+
+## Slice 5 database authority cutover
+
+Follow [the ordered API/worker provisioning procedure](audit-verification-document-adoption.md#deployment-sequence). Inject separate API and worker database logins; migration credentials belong only in the deployment job. Existing worker processes using the API credential must be stopped before release. The migrate image packages both provisioning scripts. The new private privacy directive tables remain dormant.

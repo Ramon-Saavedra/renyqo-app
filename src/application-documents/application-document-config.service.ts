@@ -64,7 +64,7 @@ export class ApplicationDocumentConfigService {
     void this.bucket;
     void this.planArn;
     void this.queueUrl;
-    const database = this.required('DATABASE_URL');
+    const database = this.required('DOCUMENT_WORKER_DATABASE_URL');
     if (!/^postgres(?:ql)?:\/\//.test(database))
       throw new ServiceUnavailableException(
         'Invalid worker database configuration',

@@ -27,3 +27,10 @@ export const auditLifecycleMigrations = [
   '20261121132000_audit_lifecycle_evidence',
   '20261121133000_audit_lifecycle_access',
 ];
+
+export const auditVerificationMigrations = [
+  '20261201100000_audit_document_contracts',
+  '20261201100500_audit_document_evidence',
+  '20261201101000_audit_verification_document_execution',
+  '20261201103000_audit_privacy_foundations',
+];

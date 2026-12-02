@@ -1,17 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import {
-  ApplicationActivityType,
-  ApplicationDocumentState,
-} from '../generated/prisma/enums';
-import type {
-  ApplicationDocumentFile,
-  Prisma,
-} from '../generated/prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { runSerializableTransaction } from '../prisma/run-serializable-transaction';
-import { ApplicationDocumentAccessService } from './application-document-access.service';
-import { ApplicationDocumentActivityService } from './application-document-activity.service';
+import type { ApplicationDocumentFile } from '../generated/prisma/client';
 import { ApplicationDocumentStorageService } from './application-document-storage.service';
+import { DocumentWorkerDatabase } from './worker/document-worker.database';
+
 export type DocumentScanVerdict = {
   bucket: string;
   key: string;
@@ -28,18 +19,13 @@ export class ApplicationDocumentFinalizationService {
     ApplicationDocumentFinalizationService.name,
   );
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly access: ApplicationDocumentAccessService,
-    private readonly activity: ApplicationDocumentActivityService,
+    private readonly database: DocumentWorkerDatabase,
     private readonly storage: ApplicationDocumentStorageService,
   ) {}
-
   async process(verdict: DocumentScanVerdict): Promise<void> {
-    const file = await this.prisma.applicationDocumentFile.findUnique({
-      where: { storageKey: verdict.key },
-    });
+    const [file] = await this.database.files(verdict.key);
     if (!file || file.bucket !== verdict.bucket) return;
-    if (!file.versionId && file.state === ApplicationDocumentState.PROCESSING)
+    if (!file.versionId && file.state === 'PROCESSING')
       throw new Error('Upload version is not recorded yet');
     if (
       file.versionId !== verdict.versionId ||
@@ -51,167 +37,89 @@ export class ApplicationDocumentFinalizationService {
     }
     const evidence =
       verdict.clean &&
-      file.state === ApplicationDocumentState.PROCESSING &&
+      file.state === 'PROCESSING' &&
       Date.now() < file.expiresAt.getTime()
         ? await this.storage.evidence(file)
-        : undefined;
-    await this.finalize(file.id, verdict, evidence);
+        : null;
+    await this.complete(
+      file,
+      verdict.versionId,
+      verdict.etag,
+      verdict.verdict,
+      verdict.clean ? evidence : 'UNSAFE',
+    );
+    if (verdict.clean && evidence === 'PENDING')
+      throw new Error('Clean scan tag is not confirmed yet');
   }
-
   async recover(file: ApplicationDocumentFile): Promise<void> {
+    const unattachedFailure =
+      file.state === 'FAILED' &&
+      [
+        'STORAGE_FAILED',
+        'REQUIREMENT_CANCELLED',
+        'SUPERSEDED',
+        'APPLICATION_UNAVAILABLE',
+      ].includes(file.failureReason ?? '') &&
+      !file.versionId;
     if (
-      file.state !== ApplicationDocumentState.PROCESSING ||
+      (!unattachedFailure && file.state !== 'PROCESSING') ||
       file.recoverAfter.getTime() > Date.now()
     )
       return;
-    const evidence =
-      file.versionId && Date.now() < file.expiresAt.getTime()
-        ? await this.storage.evidence(file)
-        : undefined;
-    const verdict: DocumentScanVerdict | undefined =
+    if (file.expiresAt.getTime() <= Date.now()) {
+      if (!unattachedFailure)
+        await this.complete(file, file.versionId, file.etag, null, null);
+      return;
+    }
+    const bound = file.versionId
+      ? file
+      : await this.storage.recoverVersion(file);
+    if (unattachedFailure) {
+      if (!bound?.versionId) {
+        await this.database.defer(file.id);
+        return;
+      }
+      await this.complete(
+        file,
+        bound?.versionId ?? null,
+        bound?.etag ?? null,
+        null,
+        null,
+      );
+      return;
+    }
+    const evidence = bound?.versionId
+      ? await this.storage.evidence(bound)
+      : null;
+    await this.complete(
+      file,
+      bound?.versionId ?? null,
+      bound?.etag ?? null,
       evidence === 'CLEAN'
-        ? {
-            bucket: file.bucket,
-            key: file.storageKey,
-            versionId: file.versionId ?? '',
-            etag: file.etag ?? '',
-            occurredAt: new Date(),
-            verdict: 'COMPLETED/NO_THREATS_FOUND',
-            clean: true,
-          }
+        ? 'COMPLETED/NO_THREATS_FOUND'
         : evidence === 'UNSAFE'
-          ? {
-              bucket: file.bucket,
-              key: file.storageKey,
-              versionId: file.versionId ?? '',
-              etag: file.etag ?? '',
-              occurredAt: new Date(),
-              verdict: 'RECOVERY_UNSAFE',
-              clean: false,
-            }
-          : undefined;
-    await this.finalize(file.id, verdict, evidence);
+          ? 'RECOVERY_UNSAFE'
+          : null,
+      evidence,
+    );
   }
-
-  private async finalize(
-    id: string,
-    verdict: DocumentScanVerdict | undefined,
-    evidence: 'CLEAN' | 'PENDING' | 'UNSAFE' | undefined,
-  ): Promise<void> {
-    let retry = false;
-    await runSerializableTransaction(this.prisma, async (tx) => {
-      retry = false;
-      const reference = await tx.applicationDocumentFile.findUnique({
-        where: { id },
-        include: { request: true },
+  private async complete(
+    file: ApplicationDocumentFile,
+    ...input: [string | null, string | null, string | null, string | null]
+  ) {
+    await this.database.finalize(file.id, ...input);
+    const [current] = await this.database.files(file.storageKey);
+    if (!current || current.state === file.state) return;
+    if (current.failureReason)
+      this.logger.error({
+        signal: current.failureReason,
+        documentId: file.id,
       });
-      if (!reference) return;
-      const application = await this.access.lock(
-        tx,
-        reference.request.applicationId,
-      );
-      const file = await tx.applicationDocumentFile.findUnique({
-        where: { id },
-        include: { request: true },
-      });
-      if (!file) return;
-      if (
-        verdict &&
-        (file.versionId !== verdict.versionId ||
-          file.bucket !== verdict.bucket ||
-          file.storageKey !== verdict.key)
-      )
-        return;
-      if (
-        verdict &&
-        (file.etag !== verdict.etag ||
-          (file.scanVerdict && file.scanVerdict !== verdict.verdict))
-      ) {
-        await this.fail(tx, file.id, 'CONTRADICTORY_VERDICT');
-        this.logger.error({ signal: 'CONTRADICTORY_VERDICT', documentId: id });
-        return;
-      }
-      if ((verdict && !verdict.clean) || evidence === 'UNSAFE') {
-        await this.fail(
-          tx,
-          id,
-          verdict?.verdict === 'TAGGING_FAILED'
-            ? 'TAGGING_FAILED'
-            : 'SCAN_FAILED',
-          verdict?.verdict,
-        );
-        this.logger.error({
-          signal:
-            verdict?.verdict === 'TAGGING_FAILED'
-              ? 'TAGGING_FAILED'
-              : 'SCAN_FAILED',
-          documentId: id,
-        });
-        return;
-      }
-      if (file.request.closedAt || file.request.currentFileId !== file.id) {
-        if (file.state === ApplicationDocumentState.PROCESSING)
-          await this.fail(tx, file.id, 'SUPERSEDED');
-        return;
-      }
-      if (file.state !== ApplicationDocumentState.PROCESSING) return;
-      if (Date.now() >= file.expiresAt.getTime()) {
-        await this.fail(tx, id, 'PROCESSING_TIMEOUT');
-        this.logger.error({ signal: 'PROCESSING_TIMEOUT', documentId: id });
-        return;
-      }
-      if (!this.access.canMutate(application)) {
-        await this.fail(tx, id, 'APPLICATION_UNAVAILABLE');
-        return;
-      }
-      if (!verdict?.clean || evidence !== 'CLEAN') {
-        await tx.applicationDocumentFile.update({
-          where: { id },
-          data: {
-            scanVerdict: verdict?.verdict,
-            recoverAfter: new Date(Date.now() + 60_000),
-          },
-        });
-        retry = verdict?.clean === true;
-        return;
-      }
-      await tx.applicationDocumentFile.update({
-        where: { id },
-        data: {
-          state: ApplicationDocumentState.AVAILABLE,
-          scanVerdict: verdict.verdict,
-          availableAt: new Date(),
-        },
-      });
-      await this.activity.append(
-        tx,
-        file.request.applicationId,
-        file.requestId,
-        file.request.type,
-        ApplicationActivityType.DOCUMENT_UPLOADED,
-      );
+    else if (current.state === 'AVAILABLE')
       this.logger.log({
         signal: 'DOCUMENT_FINALIZED',
-        documentId: id,
+        documentId: file.id,
         processingMs: Date.now() - file.createdAt.getTime(),
       });
-    });
-    if (retry) throw new Error('Clean scan tag is not confirmed yet');
-  }
-
-  private fail(
-    tx: Prisma.TransactionClient,
-    id: string,
-    failureReason: string,
-    scanVerdict?: string,
-  ): Promise<ApplicationDocumentFile> {
-    return tx.applicationDocumentFile.update({
-      where: { id },
-      data: {
-        state: ApplicationDocumentState.FAILED,
-        failureReason,
-        scanVerdict,
-      },
-    });
   }
 }

@@ -26,7 +26,7 @@ jest.mock('@aws-sdk/client-sqs', () => ({
 describe('Document queue acknowledgement', () => {
   const config = new ApplicationDocumentConfigService(
     new ConfigService({
-      DATABASE_URL: 'postgresql://localhost/renyqo_test',
+      DOCUMENT_WORKER_DATABASE_URL: 'postgresql://localhost/renyqo_test',
       DOCUMENTS_S3_BUCKET: 'renyqo-documents-test',
       DOCUMENTS_AWS_ACCOUNT_ID: '111122223333',
       DOCUMENTS_GUARDDUTY_PLAN_ARN:

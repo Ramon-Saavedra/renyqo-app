@@ -11,6 +11,8 @@ import { Module } from '@nestjs/common';
 import { ApplicationDocumentDomainModule } from './application-document-domain.module';
 import { ApplicationDocumentRequestService } from './application-document-request.service';
 import { ApplicationDocumentService } from './application-document.service';
+import { DocumentDownloadService } from './document-download.service';
+import { DocumentUploadService } from './document-upload.service';
 import { ApplicationDocumentUploadGuard } from './application-document-upload.guard';
 import { ApplicationDocumentUploadPipe } from './application-document-upload.pipe';
 import { ProviderDocumentsController } from './provider-documents.controller';
@@ -34,6 +36,8 @@ import { ApplicantDocumentsController } from './applicant-documents.controller';
     VerificationCommandHttpService,
     ApplicationDocumentRequestService,
     ApplicationDocumentService,
+    DocumentDownloadService,
+    DocumentUploadService,
     ApplicationDocumentUploadGuard,
     ApplicationDocumentUploadPipe,
   ],

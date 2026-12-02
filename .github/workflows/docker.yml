@@ -71,6 +71,16 @@ jobs:
             --env DATABASE_URL="${DATABASE_URL}" \
             renyqo/backend:migrate
 
+      - name: Provision isolated runtime credentials using migration image
+        run: |
+          docker run --rm --network host --entrypoint node \
+            --env MIGRATION_DATABASE_URL=postgresql://ci:ci@localhost:5432/ci \
+            --env APPLICATION_DATABASE_URL=postgresql://ci_api:ci_api@localhost:5432/ci \
+            renyqo/backend:migrate scripts/provision-application-runtime.cjs
+          docker run --rm --network host --entrypoint node \
+            --env MIGRATION_DATABASE_URL=postgresql://ci:ci@localhost:5432/ci \
+            --env DOCUMENT_WORKER_DATABASE_URL=postgresql://ci_documents:ci_documents@localhost:5432/ci \
+            renyqo/backend:migrate scripts/provision-document-worker.cjs
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v6
@@ -104,7 +114,7 @@ jobs:
 
       - name: Smoke test container
         env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+          DATABASE_URL: postgresql://ci_api:ci_api@localhost:5432/ci
           SESSION_SECRET: ci-session-secret-at-least-thirty-two-characters
           OPENAI_API_KEY: ci-openai-api-key
           OPENAI_LISTING_MODEL: ci-listing-model
@@ -115,8 +125,14 @@ jobs:
           AI_AUDIO_RATE_LIMIT: '3'
         run: |
           docker run --detach --rm --name renyqo-backend-smoke --network host \
-            --env NODE_ENV=test \
+            --env NODE_ENV=production \
             --env PORT=3000 \
+            --env FRONTEND_URL=http://localhost:3001 \
+            --env AWS_REGION=eu-central-1 \
+            --env SES_FROM_EMAIL=noreply@example.com \
+            --env CLOUDINARY_CLOUD_NAME=ci-placeholder \
+            --env CLOUDINARY_API_KEY=ci-placeholder \
+            --env CLOUDINARY_API_SECRET=ci-placeholder \
             --env DATABASE_URL="${DATABASE_URL}" \
             --env SESSION_SECRET="${SESSION_SECRET}" \
             --env OPENAI_API_KEY="${OPENAI_API_KEY}" \
@@ -129,7 +145,8 @@ jobs:
             renyqo/backend:ci
           trap 'docker stop renyqo-backend-smoke >/dev/null 2>&1 || true' EXIT
           for attempt in {1..30}; do
-            if curl --fail --silent http://localhost:3000/api/v1/health; then
+            if curl --fail --silent http://localhost:3000/api/v1/health &&
+               curl --fail --silent http://localhost:3000/api/v1/ready; then
               exit 0
             fi
             sleep 2

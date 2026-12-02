@@ -6,4 +6,5 @@ export type AuditAction = typeof AUDIT_ACTION;
 export type RecordedAuditAction =
   | AuditAction
   | import('./domain-action').DomainAuditAction
+  | import('./document-action').DocumentAuditAction
   | keyof import('./lifecycle-action').LifecyclePayloads;

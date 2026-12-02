@@ -1,3 +1,5 @@
+import { DocumentWorkerFixture } from './document-worker.fixture';
+import { ApplicationDocumentStorageService } from '../src/application-documents/application-document-storage.service';
 import { randomUUID } from 'node:crypto';
 import { admitFixtureAgent } from './invitation-admission.fixture';
 import { Test } from '@nestjs/testing';
@@ -19,6 +21,7 @@ jest.setTimeout(60000);
 describe('API/session/worker smoke through restricted application login', () => {
   const f = new ListingWorkspaceFixture();
   let app: INestApplication;
+  const worker = new DocumentWorkerFixture(f);
   let workspaces: Awaited<
     ReturnType<ListingWorkspaceFixture['organization']>
   >[];
@@ -26,6 +29,7 @@ describe('API/session/worker smoke through restricted application login', () => 
     await f.start();
     workspaces = [await f.organization(), await f.organization()];
     await f.activateApplication();
+    await worker.start();
     process.env['SESSION_SECRET'] =
       'restricted-application-e2e-session-secret-at-least-32';
     const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -52,6 +56,7 @@ describe('API/session/worker smoke through restricted application login', () => 
   });
   afterAll(async () => {
     await app?.close();
+    await worker.stop();
     await f.stop();
   });
   it('registers, persists session/grant, edits profile and logs out through the new credential', async () => {
@@ -92,12 +97,15 @@ describe('API/session/worker smoke through restricted application login', () => 
       await f.applicationRuntime.sessionAuthGrant.count({ where: { userId } }),
     ).toBe(0);
   });
-  it('runs existing expiry, outbox and document recovery database scans with the application login', async () => {
+  it('runs expiry/outbox with the API login and document recovery with its dedicated login', async () => {
     await app.get(ViewingWorkflowExpiryService).runOnce(5);
     await app.get(OutboxDispatcherService).dispatchOnce();
     const recovery = new DocumentRecoveryService(
-      f.applicationRuntime as PrismaService,
-      app.get(ApplicationDocumentFinalizationService),
+      worker.database,
+      new ApplicationDocumentFinalizationService(
+        worker.database,
+        app.get(ApplicationDocumentStorageService),
+      ),
     );
     await recovery.run();
   });

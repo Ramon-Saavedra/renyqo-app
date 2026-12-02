@@ -2,6 +2,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { assertRestrictedWorkspaceRuntime } from './runtime-role-verifier';
 import grantMatrix from './application-runtime-grants.json';
 import { assertAuditRuntime } from '../audit/persistence/audit-runtime-verifier';
+import { assertDocumentApiRole } from '../application-documents/document-api-role';
 
 // Activated only by the coordinated 4.5.5 operational Listing cutover. Unlike
 // the workspace-only login, this login must also support existing app modules.
@@ -11,7 +12,11 @@ export async function assertApplicationRuntime(
 ) {
   await assertRestrictedWorkspaceRuntime(db);
   const [row] = await db.$queryRaw<{ safe: boolean }[]>`
-    SELECT pg_has_role(current_user,'renyqo_application_runtime','MEMBER')
+    SELECT current_user=session_user
+      AND pg_has_role(current_user,'renyqo_application_runtime','USAGE')
+      AND pg_has_role(current_user,'renyqo_workspace_runtime','USAGE')
+      AND NOT EXISTS(SELECT FROM pg_auth_members e JOIN pg_roles m ON m.oid=e.member
+        WHERE e.admin_option AND m.rolname IN(current_user,'renyqo_application_runtime','renyqo_workspace_runtime'))
       AND NOT pg_has_role(current_user,'renyqo_applicant_listing_resolver','MEMBER')
       AND (SELECT count(*)=3 AND bool_and(c.relrowsecurity AND c.relforcerowsecurity
         AND NOT pg_has_role(current_user,c.relowner,'MEMBER')
@@ -99,4 +104,5 @@ export async function assertApplicationRuntime(
   if (!invitations?.safe)
     throw new Error('Application invitation runtime boundary is unsafe');
   await assertAuditRuntime(db);
+  await assertDocumentApiRole(db);
 }

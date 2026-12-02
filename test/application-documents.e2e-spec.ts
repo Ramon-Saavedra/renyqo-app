@@ -1,3 +1,4 @@
+import { DocumentWorkerFixture } from './document-worker.fixture';
 import { expectDocumentEvidencePreserved } from './document-requirement-fixture';
 import { WorkspaceFixture } from './provider-workspaces.fixture';
 import { prismaServiceWithSharedPool } from './e2e-prisma-override';
@@ -18,7 +19,6 @@ import {
 import request, { type Response } from 'supertest';
 import { jest } from '@jest/globals';
 import { AppModule } from '../src/app.module';
-import { ApplicationDocumentActivityService } from '../src/application-documents/application-document-activity.service';
 import { ApplicationDocumentStorageService } from '../src/application-documents/application-document-storage.service';
 import { ApplicationDocumentFinalizationService } from '../src/application-documents/application-document-finalization.service';
 import { ApplicationDocumentService } from '../src/application-documents/application-document.service';
@@ -74,6 +74,8 @@ describe('Application documents E2E', () => {
   const database = new WorkspaceFixture();
   let app: INestApplication;
   let prisma: PrismaService;
+  let worker: DocumentWorkerFixture;
+  let finalizer: ApplicationDocumentFinalizationService;
   let server: RequestTarget;
   let certificate: Buffer;
   let tlsDirectory: string | undefined;
@@ -195,6 +197,17 @@ describe('Application documents E2E', () => {
     installE2eSessionMiddleware(app);
     prisma = app.get(PrismaService);
     await app.init();
+    const workerUrl = new URL(process.env['E2E_DATABASE_URL']!);
+    workerUrl.searchParams.set('schema', database.schema);
+    worker = new DocumentWorkerFixture({
+      applicationUrl: workerUrl.href,
+      admin: database.pool,
+    });
+    await worker.start();
+    finalizer = new ApplicationDocumentFinalizationService(
+      worker.database,
+      app.get(ApplicationDocumentStorageService),
+    );
     const target: unknown = app.getHttpServer();
     if (!(target instanceof Server)) throw new Error('Missing HTTP server');
     server = target;
@@ -231,6 +244,7 @@ describe('Application documents E2E', () => {
   });
 
   afterAll(async () => {
+    await worker?.stop();
     try {
       if (app) await app.close();
     } finally {
@@ -294,9 +308,7 @@ describe('Application documents E2E', () => {
   }
 
   async function finalize(file: ApplicationDocumentFile) {
-    await app
-      .get(ApplicationDocumentFinalizationService)
-      .process(verdict(file));
+    await finalizer.process(verdict(file));
   }
 
   it('creates safe requests, distinguishes OTHER labels, and rejects normalized duplicates atomically', async () => {
@@ -817,9 +829,7 @@ describe('Application documents E2E', () => {
       .get(ApplicationDocumentRequestService)
       .replace(applicationId, requestId, providerActor);
     const second = await upload(replacement.id);
-    await app
-      .get(ApplicationDocumentFinalizationService)
-      .process({ ...verdict(first), versionId: 'wrong-version' });
+    await finalizer.process({ ...verdict(first), versionId: 'wrong-version' });
     expect(
       (
         await prisma.applicationDocumentFile.findUniqueOrThrow({
@@ -854,9 +864,7 @@ describe('Application documents E2E', () => {
     'never publishes %s or allows a late clean verdict to revive it',
     async (result) => {
       const file = await upload(await createRequest());
-      await app
-        .get(ApplicationDocumentFinalizationService)
-        .process({ ...verdict(file, false), verdict: result });
+      await finalizer.process({ ...verdict(file, false), verdict: result });
       await finalize(file);
       expect(
         (
@@ -883,9 +891,7 @@ describe('Application documents E2E', () => {
     const requestId = await createRequest();
     const file = await upload(requestId);
     await finalize(file);
-    await app
-      .get(ApplicationDocumentFinalizationService)
-      .process(verdict(file, false));
+    await finalizer.process(verdict(file, false));
     const failed = await prisma.applicationDocumentFile.findUniqueOrThrow({
       where: { id: file.id },
     });
@@ -925,9 +931,7 @@ describe('Application documents E2E', () => {
 
   it('refuses finalization on an ETag mismatch or unsafe storage evidence', async () => {
     const first = await upload(await createRequest());
-    await app
-      .get(ApplicationDocumentFinalizationService)
-      .process({ ...verdict(first), etag: 'different' });
+    await finalizer.process({ ...verdict(first), etag: 'different' });
     expect(
       (
         await prisma.applicationDocumentFile.findUniqueOrThrow({
@@ -995,10 +999,7 @@ describe('Application documents E2E', () => {
       where: { id: first.id },
       data: { recoverAfter: new Date(0) },
     });
-    const recovery = new DocumentRecoveryService(
-      prisma,
-      app.get(ApplicationDocumentFinalizationService),
-    );
+    const recovery = new DocumentRecoveryService(worker.database, finalizer);
     await recovery.run();
     expect(
       (
@@ -1129,10 +1130,18 @@ describe('Application documents E2E', () => {
 
   it('rolls back availability and audit atomically when activity persistence fails', async () => {
     const file = await upload(await createRequest());
-    jest
-      .spyOn(app.get(ApplicationDocumentActivityService), 'append')
-      .mockRejectedValueOnce(new Error('Activity persistence failed'));
-    await expect(finalize(file)).rejects.toThrow('Activity persistence failed');
+    await database.pool
+      .query(`CREATE FUNCTION fail_uploaded_activity() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'Activity persistence failed';END$$;
+      CREATE TRIGGER fail_uploaded_activity BEFORE INSERT ON application_activities FOR EACH ROW WHEN(NEW.type='document_uploaded') EXECUTE FUNCTION fail_uploaded_activity()`);
+    try {
+      await expect(finalize(file)).rejects.toThrow(
+        'Activity persistence failed',
+      );
+    } finally {
+      await database.pool.query(
+        'DROP TRIGGER fail_uploaded_activity ON application_activities;DROP FUNCTION fail_uploaded_activity()',
+      );
+    }
     expect(
       (
         await prisma.applicationDocumentFile.findUniqueOrThrow({

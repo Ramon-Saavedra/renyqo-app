@@ -30,6 +30,8 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "start:document-worker": "node dist/application-documents/worker/main",
+    "db:provision:api": "node scripts/provision-application-runtime.cjs",
+    "db:provision:document-worker": "node scripts/provision-document-worker.cjs",
     "lint": "eslint \"{src,apps,libs,test,evals}/**/*.ts\"",
     "lint:fix": "eslint \"{src,apps,libs,test,evals}/**/*.ts\" --fix",
     "test": "jest --passWithNoTests",
