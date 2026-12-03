@@ -181,7 +181,9 @@ not a promise that every external network operation finishes before it expires.
    Credential rotation does not distinguish old/new API binaries using the same
    login, nor invalidate their existing sessions. Old downloads have no new
    Audit adapter. Stop/drain those processes before enforcing the new contracts.
-2. Deploy migrations with the deployment credential. Keep it out of both runtimes.
+2. Set `MIGRATION_DATABASE_URL` to the deployment credential and run
+   `npx prisma migrate deploy`. Prisma CLI falls back to `DATABASE_URL` only when
+   the migration variable is absent. Keep deployment credentials out of both runtimes.
 3. Set `MIGRATION_DATABASE_URL` and `APPLICATION_DATABASE_URL` in the provisioning
    environment and run `npm run db:provision:api`.
 4. Set a distinct `DOCUMENT_WORKER_DATABASE_URL` for the same database/schema and

@@ -60,7 +60,7 @@ Confirm each item before the next one. A failed item stops the release.
 - Back up the production database and confirm the backup can be identified for this release.
 - Classify the pending migrations with the decision rule below. Record whether they are safe for overlap or require a write-stop.
 - Stop the API and domain writes when the rule requires a write-stop. Leave them stopped through migration.
-- Run `npx prisma migrate deploy` with `DATABASE_URL` set only in the environment, from the same git revision as the image.
+- Run `npx prisma migrate deploy` with the deployment administrator supplied as `MIGRATION_DATABASE_URL`, from the same git revision as the image. Prisma falls back to `DATABASE_URL` only when `MIGRATION_DATABASE_URL` is absent; never migrate using the restricted API or worker login.
 - Abort on any non-zero migration exit. Do not start the API. Do not mark a failed migration applied.
 - Start one API process with `VIEWING_EXPIRY_ENABLED=false`, `REALTIME_ENABLED` unset or `false`, and `OUTBOX_DISPATCH_ENABLED` unset or `false`.
 - Verify `GET /api/v1/health` returns `200` and `{ "status": "ok" }`.
@@ -224,13 +224,17 @@ mature production deployment. This procedure does not change either one.
 
 The dedicated migration image `migrate` target runs as user `migrate` (uid
 1001). It still contains the full development dependency tree, because that
-stage follows a full `npm ci`. The API and worker share the production stage.
-Despite `npm ci --omit=dev`, the optional peer of `@prisma/client` installs
-Prisma CLI and its transitive dependencies in that image. Neither runtime may
-use deployment credentials or invoke migrations. Dependency removal/remediation
-belongs to the separate security work; do not infer minimal contents from the
-omit flag. `DATABASE_URL` is supplied only when the
-container runs. The CI `--network host` invocation is not a production network
+stage follows a full `npm ci`. The shared API/worker production stage uses
+`npm ci --omit=dev --omit=peer --omit=optional`. The peer and optional omissions keep the optional
+Prisma CLI and its tooling graph out of runtime. Although declared as development
+tooling at the root, the CLI is also resolved as an optional peer of the runtime
+`@prisma/client`; npm classifies it as devOptional, so omit-dev/peer alone retained that path. The generated client
+is copied from the full builder stage. Migration and generation still use their
+full dependency stages; neither runtime runs migrations. Credentials are supplied
+only at container runtime: the deployment job receives `MIGRATION_DATABASE_URL`,
+the API receives its restricted `DATABASE_URL`, and the worker receives only
+`DOCUMENT_WORKER_DATABASE_URL`. Never inject deployment credentials into either
+application process. The CI `--network host` invocation is not a production network
 setup.
 
 `GET /api/v1/health` is liveness only. The body is `{ "status": "ok", "timestamp" }`.

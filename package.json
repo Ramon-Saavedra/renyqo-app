@@ -18,9 +18,18 @@
     "mysql2": "^3.24.3",
     "@prisma/config@7.10.1": {
       "effect": "3.22.1"
-    }
+    },
+    "engine.io-client@6.6.7": {
+      "ws": "^8.23.1"
+    },
+    "test-exclude@7.0.2": {
+      "minimatch": "^11.0.10"
+    },
+    "glob": "14.0.7"
   },
   "scripts": {
+    "db:provision:api": "node --require dotenv/config scripts/provision-application-runtime.cjs",
+    "db:provision:document-worker": "node --require dotenv/config scripts/provision-document-worker.cjs",
     "build": "nest build",
     "format": "prettier --write \"{src,test,evals}/**/*.{ts,json}\"",
     "format:check": "prettier --check \"{src,test,evals}/**/*.{ts,json}\"",
@@ -30,8 +39,6 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "start:document-worker": "node dist/application-documents/worker/main",
-    "db:provision:api": "node scripts/provision-application-runtime.cjs",
-    "db:provision:document-worker": "node scripts/provision-document-worker.cjs",
     "lint": "eslint \"{src,apps,libs,test,evals}/**/*.ts\"",
     "lint:fix": "eslint \"{src,apps,libs,test,evals}/**/*.ts\" --fix",
     "test": "jest --passWithNoTests",
@@ -44,18 +51,18 @@
     "eval:listing-assistance": "ts-node --project tsconfig.evals.json evals/listing-assistance/run.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1168.0",
-    "@aws-sdk/client-ses": "^3.1168.0",
-    "@aws-sdk/client-sqs": "^3.1168.0",
-    "@nestjs/common": "^11.2.10",
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@aws-sdk/client-ses": "^3.1178.0",
+    "@aws-sdk/client-sqs": "^3.1178.0",
+    "@nestjs/common": "^11.2.12",
     "@nestjs/config": "^4.0.4",
-    "@nestjs/core": "^11.2.10",
+    "@nestjs/core": "^11.2.12",
     "@nestjs/mapped-types": "^2.1.1",
     "@nestjs/passport": "^11.0.5",
-    "@nestjs/platform-express": "^11.2.10",
-    "@nestjs/platform-socket.io": "^11.2.10",
-    "@nestjs/throttler": "^6.7.1",
-    "@nestjs/websockets": "^11.2.10",
+    "@nestjs/platform-express": "^11.2.12",
+    "@nestjs/platform-socket.io": "^11.2.12",
+    "@nestjs/throttler": "^6.8.0",
+    "@nestjs/websockets": "^11.2.12",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "bcrypt": "^6.0.0",
@@ -69,7 +76,7 @@
     "dotenv": "^18.0.10",
     "express-session": "^1.19.0",
     "multer": "^2.5.0",
-    "openai": "^7.56.0",
+    "openai": "^7.65.0",
     "passport": "^0.7.0",
     "passport-local": "^1.0.0",
     "pg": "^8.23.1",
@@ -83,7 +90,7 @@
     "@eslint/js": "^10.0.1",
     "@nestjs/cli": "^11.0.0",
     "@nestjs/schematics": "^11.0.0",
-    "@nestjs/testing": "^11.2.10",
+    "@nestjs/testing": "^11.2.12",
     "@types/bcrypt": "^6.0.0",
     "@types/connect-pg-simple": "^7.0.3",
     "@types/cookie-signature": "^1.1.2",
@@ -91,7 +98,7 @@
     "@types/express-session": "^1.19.0",
     "@types/jest": "^30.0.0",
     "@types/multer": "^2.3.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/passport": "^1.0.17",
     "@types/passport-local": "^1.0.38",
     "@types/pg": "^8.23.1",
@@ -111,7 +118,7 @@
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
     "typescript": "^5.7.3",
-    "typescript-eslint": "^8.72.2"
+    "typescript-eslint": "^8.74.0"
   },
   "jest": {
     "moduleFileExtensions": [

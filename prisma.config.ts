@@ -1,4 +1,3 @@
-
 import { config } from 'dotenv';
 import { defineConfig } from 'prisma/config';
 
@@ -10,6 +9,7 @@ export default defineConfig({
     path: 'prisma/migrations',
   },
   datasource: {
-    url: process.env['DATABASE_URL'] as string,
+    url: (process.env['MIGRATION_DATABASE_URL'] ??
+      process.env['DATABASE_URL']) as string,
   },
 });

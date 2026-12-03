@@ -64,7 +64,7 @@ The worker does not scan files. GuardDuty does. EventBridge delivers the scan re
 ```bash
 git clone https://github.com/Ramon-Saavedra/renyqo-app.git
 cd renyqo-app
-npm install
+npm ci
 cp .env.example .env
 ```
 
@@ -76,13 +76,22 @@ Start PostgreSQL:
 docker compose up -d
 ```
 
-Run database migrations:
+Apply the checked-in migrations using the Compose administrator, then create the
+separate API and document-worker logins. Set distinct passwords in `.env` first;
+`DATABASE_URL` and `APPLICATION_DATABASE_URL` must identify the same API login.
+Prisma uses `MIGRATION_DATABASE_URL` when present. The provisioning commands load
+`.env` and use that administrator only for deployment:
 
 ```bash
-npx prisma migrate dev
+npx prisma migrate deploy
+npm run db:provision:api
+npm run db:provision:document-worker
 ```
 
-Queue-related migrations require a maintenance window in deployment. See [Database](docs/database.md).
+Compose creates only the administrator; migrations and provisioning create the
+runtime authority. Never run the API or worker with that administrator. For
+database permissions, E2E isolation and the initial security cutover, see
+[Database](docs/database.md).
 
 Generate the Prisma client:
 

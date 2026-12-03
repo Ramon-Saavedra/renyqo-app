@@ -10,26 +10,29 @@ The API uses PostgreSQL 16 and Prisma ORM v7 with `@prisma/adapter-pg`.
 
 Copy `.env.example` to `.env`. Names and local defaults are listed there.
 
-| Variable                     | Required           | Description                                                         |
-| ---------------------------- | ------------------ | ------------------------------------------------------------------- |
-| `NODE_ENV`                   | yes                | `development`, `production`, or `test`                              |
-| `PORT`                       | yes                | HTTP port from `1` to `65535`                                       |
-| `DATABASE_URL`               | yes                | PostgreSQL connection string                                        |
-| `SESSION_SECRET`             | yes                | Session signing secret, minimum 32 characters                       |
-| `FRONTEND_URL`               | production         | Allowed frontend origin for CORS and CSRF Origin/Referer validation |
-| `AWS_REGION`                 | production/email   | AWS region used by Amazon SES                                       |
-| `SES_FROM_EMAIL`             | production/email   | Verified SES sender email address                                   |
-| `CLOUDINARY_CLOUD_NAME`      | production/uploads | Cloudinary cloud name                                               |
-| `CLOUDINARY_API_KEY`         | production/uploads | Cloudinary API key                                                  |
-| `CLOUDINARY_API_SECRET`      | production/uploads | Cloudinary API secret                                               |
-| `CLOUDINARY_FOLDER`          | no                 | Root Cloudinary folder, defaults to `renyqo`                        |
-| `OPENAI_API_KEY`             | yes                | OpenAI API key for listing assistance                               |
-| `OPENAI_LISTING_MODEL`       | yes                | OpenAI model used for structured extraction                         |
-| `OPENAI_TRANSCRIPTION_MODEL` | yes                | OpenAI model used for audio transcription                           |
-| `AI_RATE_LIMIT_WINDOW_MS`    | yes                | Per-process AI rate-limit window in milliseconds                    |
-| `AI_TEXT_RATE_LIMIT`         | yes                | Provider text extractions allowed per window                        |
-| `AI_PDF_RATE_LIMIT`          | yes                | Provider PDF extractions allowed per window                         |
-| `AI_AUDIO_RATE_LIMIT`        | yes                | Provider audio extractions allowed per window                       |
+| Variable                       | Required            | Description                                                                                                      |
+| ------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                     | yes                 | `development`, `production`, or `test`                                                                           |
+| `PORT`                         | yes                 | HTTP port from `1` to `65535`                                                                                    |
+| `DATABASE_URL`                 | API                 | Restricted API/session PostgreSQL login; never the migration administrator                                       |
+| `MIGRATION_DATABASE_URL`       | deployment          | Administrator used by Prisma CLI and provisioning; Prisma falls back to `DATABASE_URL` only when absent          |
+| `APPLICATION_DATABASE_URL`     | API provisioning    | API login to create; same database/schema and credentials as API `DATABASE_URL`, distinct from the administrator |
+| `DOCUMENT_WORKER_DATABASE_URL` | worker/provisioning | Dedicated document-worker login; same database/schema, separate from API and administrator; no runtime fallback  |
+| `SESSION_SECRET`               | yes                 | Session signing secret, minimum 32 characters                                                                    |
+| `FRONTEND_URL`                 | production          | Allowed frontend origin for CORS and CSRF Origin/Referer validation                                              |
+| `AWS_REGION`                   | production/email    | AWS region used by Amazon SES                                                                                    |
+| `SES_FROM_EMAIL`               | production/email    | Verified SES sender email address                                                                                |
+| `CLOUDINARY_CLOUD_NAME`        | production/uploads  | Cloudinary cloud name                                                                                            |
+| `CLOUDINARY_API_KEY`           | production/uploads  | Cloudinary API key                                                                                               |
+| `CLOUDINARY_API_SECRET`        | production/uploads  | Cloudinary API secret                                                                                            |
+| `CLOUDINARY_FOLDER`            | no                  | Root Cloudinary folder, defaults to `renyqo`                                                                     |
+| `OPENAI_API_KEY`               | yes                 | OpenAI API key for listing assistance                                                                            |
+| `OPENAI_LISTING_MODEL`         | yes                 | OpenAI model used for structured extraction                                                                      |
+| `OPENAI_TRANSCRIPTION_MODEL`   | yes                 | OpenAI model used for audio transcription                                                                        |
+| `AI_RATE_LIMIT_WINDOW_MS`      | yes                 | Per-process AI rate-limit window in milliseconds                                                                 |
+| `AI_TEXT_RATE_LIMIT`           | yes                 | Provider text extractions allowed per window                                                                     |
+| `AI_PDF_RATE_LIMIT`            | yes                 | Provider PDF extractions allowed per window                                                                      |
+| `AI_AUDIO_RATE_LIMIT`          | yes                 | Provider audio extractions allowed per window                                                                    |
 
 `E2E_DATABASE_URL` and `E2E_DATABASE_ALLOW_RESET` are required for end-to-end tests. See [E2E Testing](#e2e-testing).
 
@@ -43,19 +46,45 @@ Start PostgreSQL:
 docker compose up -d
 ```
 
-`DATABASE_URL` is required. The local Compose default is documented in `.env.example`.
+Compose creates the `renyqo` administrator and `renyqo_dev` database, exposed on
+localhost port 5433. It does not create the API or worker login. Set
+`MIGRATION_DATABASE_URL` to that administrator as shown in `.env.example` and
+choose distinct passwords for the API and worker URLs. `DATABASE_URL` and
+`APPLICATION_DATABASE_URL` must identify the same restricted API login.
 
-Run database migrations:
+Apply the checked-in migrations, then provision both runtime logins:
 
 ```bash
-npx prisma migrate dev
+npx prisma migrate deploy
+npm run db:provision:api
+npm run db:provision:document-worker
 ```
+
+Prisma CLI prefers `MIGRATION_DATABASE_URL`, falling back to `DATABASE_URL` only
+when it is absent. Provisioning commands load `.env` and require the explicit
+migration and target runtime URLs; they have no administrator fallback. The
+administrator must own the migration objects and be able to create/alter roles
+and grant the application/worker roles. Compose's local administrator satisfies
+this requirement. Runtime logins must not receive superuser, BYPASSRLS, role or
+database creation authority, or ownership of application objects. Provisioning
+rejects unsafe existing authority and supports repeated execution.
 
 Generate the Prisma client:
 
 ```bash
 npx prisma generate
 ```
+
+Run the API with its restricted `DATABASE_URL` and the worker only with
+`DOCUMENT_WORKER_DATABASE_URL`. Keep migration credentials out of production
+runtime environments. The local CLI `.env` includes them for development setup;
+do not copy it wholesale into a runtime container. For the optional Compose
+worker, its URL uses `db:5432` inside the container; provisioning from the host
+uses `localhost:5433` for both administrator and target login.
+
+Existing deployments must follow the coordinated
+[Slice 5 security cutover](audit-verification-document-adoption.md#deployment-sequence).
+Do not use `migrate dev` or `db push` to apply the checked-in migration chain.
 
 ## Migrations
 
@@ -136,5 +165,11 @@ For local Docker E2E runs, start the isolated database and apply migrations to i
 
 ```bash
 docker compose -f docker-compose.e2e.yml up -d
-DATABASE_URL=postgresql://renyqo:renyqo_dev@localhost:5434/renyqo_e2e?schema=public npx prisma migrate deploy
+MIGRATION_DATABASE_URL=postgresql://renyqo:renyqo_dev@localhost:5434/renyqo_e2e?schema=public npx prisma migrate deploy
 ```
+
+Override `MIGRATION_DATABASE_URL` explicitly for E2E migration commands so a
+development administrator URL in `.env` cannot redirect them. On PowerShell,
+set `$env:MIGRATION_DATABASE_URL` to the isolated E2E URL before running Prisma.
+E2E fixtures create restricted test logins themselves; their reset credential
+must never be used by a deployed API or worker.

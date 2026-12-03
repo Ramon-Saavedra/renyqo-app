@@ -1,8 +1,8 @@
 # Slice 5 strict self-review
 
 The review covers the complete tracked diff and all new source, migrations,
-provisioning, configuration, tests and documentation. No commit/push/PR/merge
-or Slice 6 work is part of this review.
+provisioning, configuration, tests and documentation. The main integration is
+prepared locally without a commit; no remote PR action or Slice 6 work is included.
 
 ## Security and correctness findings corrected
 
@@ -160,32 +160,47 @@ Additional findings corrected during implementation:
 - Previously merged migrations are unchanged. Four coherent Slice 5 forward
   migrations define their final objects once, without corrective migrations.
 
-## Validation notes
+## Integrated-state review — 2026-12-03
 
-The shared local E2E database has pre-existing Slice 4 migration-history drift.
-Full regression uses a separate temporary PostgreSQL instance, preserving that
-history and the strict renyqo_e2e database-name safety check. Final results on
-executable-input digest 60b3b3e209ede25e1eaf332a9a31a814f11e61b9c5ce7a8de59f7db04c9f9949:
-142 unit suites / 1,537 tests; 118 E2E suites / 1,411 tests; 32 diagnostic suites /
-195 tests with zero open handles. Exact disjoint shard coverage is verified.
+Review target: Slice 5 against current main, including all source, migration,
+privilege, configuration and test changes, plus the integration diff against
+Slice 5 baseline. PR #183 dependency ranges, overrides and lockfile are preserved
+exactly; production install omissions remain active. Four coherent Slice 5
+migrations remain, with no change to merged migration history.
 
-The first corrected-tree partition had six failures associated with unchanged
-five-second setup/cleanup hooks. Quality/build work overlapped part of that run;
-resource contention is suspected, not proved as the sole cause. The complete
-partition passed with compilation and image work deferred. Raw failed results
-are retained. No source, test assertion, timeout or isolation check was changed
-to obtain that pass. Earlier development failures were corrected before the
-final executable-input snapshot; they are not represented as final passes.
+Additional corrections in this review:
 
-Both corrected images built and ran as uid 1001. Fresh/repeated migration and
-both API/worker provisioning repetitions passed. Production API health/readiness
-passed with its real restricted login. The complete worker module started
-without DATABASE_URL, executed its snapshot command, closed cleanly, and rejected
-the API login. Packaged privilege SQL matches source by hash. Final documentation,
-results, logs, commands and image identities are linked by the sealed manifest.
+- Prisma CLI used the API URL instead of the deployment administrator. It now
+  prefers MIGRATION_DATABASE_URL with an absent-variable fallback to DATABASE_URL.
+  Migration fixtures override the migration URL so a developer .env cannot
+  redirect tests. Slice 5 deployment proves preference using an invalid API URL;
+  the migration image also proves the legacy fallback on repeated deployment.
+- Local provisioning commands did not load .env. Both npm commands now do so;
+  repeated provisioning from an explicit dotenv file is verified with actual
+  runtime credentials. Database/README/release docs describe the required order
+  and authority, including host/container endpoints and E2E isolation.
+- Clean CI failed while writing an optional local drift artifact. The write is
+  removed and the full zero-drift assertion retained; no test requirement changes.
+- Release documentation conflicted with PR #183. It now preserves corrected
+  Docker packaging and separate API/worker deployment contracts.
+- The local validation runner initially substituted an E2E variable incorrectly.
+  That execution was stopped/discarded and restarted with explicit isolated URLs.
+- One changed test needed a formatting-only correction; lint and formatting pass.
 
-The production image build also exposed four npm advisory entries in unchanged
-baseline dependencies. The lockfile and dependency versions were not changed by
-Slice 5. This is a separate production release concern, documented with exact
-versions and advisory references in the [validation report](audit-verification-document-validation.md).
-There are no unresolved Slice 5 implementation or architectural findings.
+The new full/production/lockfile and production-image audits report zero
+vulnerabilities. Actual image checks confirm no Prisma CLI, valid dependency
+relationships, native bcrypt and generated document-delegate compatibility.
+Production API readiness and complete dedicated worker startup/shutdown pass;
+API credentials are rejected by the worker. No privilege, security policy,
+assertion, timeout or CI gate was weakened.
+
+The native diagnostic passed 32 suites / 195 tests with zero open handles.
+The full native run had three cleanup transaction expirations in one suite; its
+complete standalone diagnostic passed 110 tests. Its complete PostgreSQL log
+contains 19 statements over one second (maximum 1,603 ms); this does not prove
+the cause of the earlier transaction expirations. The final complete run uses
+identical inputs under Node 22/Linux, without timeout, assertion or test retry
+changes. Both complete Linux shards passed:
+118 suites / 1,411 tests, with exact disjoint discovery and execution coverage.
+No unresolved implementation finding remains. Final counts and deployment checks
+are recorded in the [validation report](audit-verification-document-validation.md).

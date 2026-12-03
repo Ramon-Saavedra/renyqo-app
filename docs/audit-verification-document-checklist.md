@@ -1,5 +1,22 @@
 # Phase 4.5.10 — Slice 5 implementation checklist
 
+## Main integration and setup correction — 2026-12-03
+
+- [x] Inspect clean local state and select the existing Slice 5 branch.
+- [x] Fetch main and integrate PR #183 dependencies, overrides and runtime omissions.
+- [x] Reconcile release documentation and correct Prisma/deployment credentials.
+- [x] Correct clean-checkout E2E drift validation without weakening assertions.
+- [x] Revalidate installation, full/production/lockfile security audits and dependency trees.
+- [x] Run complete unit and PostgreSQL/RLS/HTTP regressions and open-handle diagnostics.
+- [x] Verify fresh/populated/repeated deployment, schema parity and restricted runtime images.
+- [x] Run Prisma, typechecks, lint, formatting, build and strict final self-review.
+
+The integration rerun is complete. Current results and limitations are in the
+[validation report](audit-verification-document-validation.md); earlier results
+are retained below as context for the original implementation findings.
+
+## Previous implementation validation — 2026-12-02
+
 Branch: `feat/provider-workspace-audit-verification-documents`, 2026-12-02.
 Sources: [Phase 4.5](https://app.notion.com/p/410db9f6b97d8166aafcdee1f0afa3d2),
 [Architecture Roadmap](https://app.notion.com/p/409db9f6b97d81e5afc6facae84b3bd4).
@@ -36,9 +53,10 @@ startup passed; final catalog/deployment parity and the sealed manifest are reco
 The [validation report](audit-verification-document-validation.md) records results
 for the corrected source digest and keeps historical results distinct.
 
-Four advisory entries in unchanged dependencies remain a production release
-blocker for separate security work. No dependency or lockfile modification is
-part of this slice. Live cloud checks and privacy activation remain deferred.
+That validation reported four advisory entries, subsequently remediated by
+PR #183. Its integration and new audits are tracked above and in the current
+[validation report](audit-verification-document-validation.md). Live cloud checks
+and privacy activation remain deferred.
 
 ARCHITECTURE HEALTH: GOOD
 

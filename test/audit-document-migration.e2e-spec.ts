@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { Pool } from 'pg';
 import { WorkspaceFixture } from './provider-workspaces.fixture';
@@ -38,7 +38,13 @@ describe('Slice 5 fresh deployment and populated upgrade', () => {
       process.execPath,
       ['node_modules/prisma/build/index.js', ...args],
       {
-        env: { ...process.env, DATABASE_URL: url },
+        env: {
+          ...process.env,
+          MIGRATION_DATABASE_URL: url,
+          // Migration commands must prefer the deployment URL over runtime authority.
+          DATABASE_URL:
+            'postgresql://restricted:invalid@127.0.0.1:1/unreachable',
+        },
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
       },
@@ -123,7 +129,6 @@ describe('Slice 5 fresh deployment and populated upgrade', () => {
       ],
       url.href,
     );
-    writeFileSync('.tmp/slice5-deployment-drift.sql', drift);
     expect(
       drift
         .split(';')

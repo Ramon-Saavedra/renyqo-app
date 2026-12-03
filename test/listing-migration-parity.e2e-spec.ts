@@ -124,7 +124,11 @@ describe('Canonical listing migration clean/upgrade parity', () => {
       ],
       {
         encoding: 'utf8',
-        env: { ...process.env, DATABASE_URL: url.toString() },
+        env: {
+          ...process.env,
+          MIGRATION_DATABASE_URL: url.toString(),
+          DATABASE_URL: url.toString(),
+        },
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
