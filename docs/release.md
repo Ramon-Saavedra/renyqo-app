@@ -224,8 +224,13 @@ mature production deployment. This procedure does not change either one.
 
 The dedicated migration image `migrate` target runs as user `migrate` (uid
 1001). It still contains the full development dependency tree, because that
-stage follows a full `npm ci`. The API image remains the production stage and
-does not contain the Prisma CLI. `DATABASE_URL` is supplied only when the
+stage follows a full `npm ci`. The shared API/worker production stage uses
+`npm ci --omit=dev --omit=peer --omit=optional`. The peer and optional omissions keep the optional
+Prisma CLI and its tooling graph out of runtime. Although declared as development
+tooling at the root, the CLI is also resolved as an optional peer of the runtime
+`@prisma/client`; npm classifies it as devOptional, so omit-dev/peer alone retained that path. The generated client
+is copied from the full builder stage. Migration and generation still use their
+full dependency stages; neither runtime runs migrations. `DATABASE_URL` is supplied only when the
 container runs. The CI `--network host` invocation is not a production network
 setup.
 
