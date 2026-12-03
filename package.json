@@ -18,7 +18,14 @@
     "mysql2": "^3.24.3",
     "@prisma/config@7.10.1": {
       "effect": "3.22.1"
-    }
+    },
+    "engine.io-client@6.6.7": {
+      "ws": "^8.23.1"
+    },
+    "test-exclude@7.0.2": {
+      "minimatch": "^11.0.10"
+    },
+    "glob": "14.0.7"
   },
   "scripts": {
     "build": "nest build",

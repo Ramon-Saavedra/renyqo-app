@@ -46,7 +46,7 @@ RUN addgroup -g 1001 -S nodejs \
 
 COPY package*.json ./
 
-RUN npm ci --omit=dev \
+RUN npm ci --omit=dev --omit=peer --omit=optional \
     && npm cache clean --force
 
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
