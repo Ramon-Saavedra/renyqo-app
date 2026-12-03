@@ -78,3 +78,31 @@ jobs:
       - run: npx prisma migrate deploy
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      - name: Provision separate API and document worker credentials
+        run: |
+          node scripts/provision-application-runtime.cjs
+          node scripts/provision-document-worker.cjs
+          node scripts/provision-document-worker.cjs
+        env:
+          MIGRATION_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+          APPLICATION_DATABASE_URL: postgresql://ci_api:ci_api@localhost:5432/ci
+          DOCUMENT_WORKER_DATABASE_URL: postgresql://ci_documents:ci_documents@localhost:5432/ci
+      - run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      - run: npm run build
+      - name: Verify actual worker login without API credentials
+        run: >-
+          node -e "const {NestFactory}=require('@nestjs/core');
+          const {DocumentWorkerModule}=require('./dist/application-documents/worker/document-worker.module');
+          const {DocumentWorkerDatabase}=require('./dist/application-documents/worker/document-worker.database');
+          NestFactory.createApplicationContext(DocumentWorkerModule,{logger:false,abortOnError:false})
+          .then(async app=>{try{await app.get(DocumentWorkerDatabase).files(null)}finally{await app.close()}})
+          .catch(()=>process.exitCode=1)"
+        env:
+          NODE_ENV: production
+          DOCUMENT_WORKER_DATABASE_URL: postgresql://ci_documents:ci_documents@localhost:5432/ci
+          DOCUMENTS_S3_BUCKET: ci-documents
+          DOCUMENTS_AWS_ACCOUNT_ID: '111122223333'
+          DOCUMENTS_GUARDDUTY_PLAN_ARN: arn:aws:guardduty:eu-central-1:111122223333:malware-protection-plan/ci
+          DOCUMENTS_SCAN_QUEUE_URL: https://sqs.eu-central-1.amazonaws.com/111122223333/ci

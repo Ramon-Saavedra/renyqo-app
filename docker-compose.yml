@@ -1,4 +1,20 @@
 services:
+  document-worker:
+    profiles: ['documents']
+    build: .
+    command: ['node', 'dist/application-documents/worker/main']
+    environment:
+      NODE_ENV: production
+      DOCUMENT_WORKER_DATABASE_URL: ${DOCUMENT_WORKER_DATABASE_URL:-}
+      DOCUMENTS_S3_BUCKET: ${DOCUMENTS_S3_BUCKET:-}
+      DOCUMENTS_AWS_ACCOUNT_ID: ${DOCUMENTS_AWS_ACCOUNT_ID:-}
+      DOCUMENTS_GUARDDUTY_PLAN_ARN: ${DOCUMENTS_GUARDDUTY_PLAN_ARN:-}
+      DOCUMENTS_SCAN_QUEUE_URL: ${DOCUMENTS_SCAN_QUEUE_URL:-}
+      AWS_REGION: eu-central-1
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
   db:
     image: postgres:16-alpine
     ports:

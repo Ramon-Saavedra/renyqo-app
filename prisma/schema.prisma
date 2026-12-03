@@ -65,6 +65,7 @@ model AuditEvent {
 }
 
 model AuditActorIdentity {
+  pseudonymizationDirectives AuditPseudonymizationDirective[]
   id String @id @db.Uuid
   workspaceId String @map("workspace_id") @db.Uuid
   actorKind AuditActorKind @map("actor_kind")
@@ -509,6 +510,8 @@ model WorkspaceSeatReservation {
 }
 
 model ProviderWorkspace {
+  legalHoldDirectives AuditLegalHoldDirective[]
+  retentionDirectives AuditRetentionDirective[]
   auditActorIdentities AuditActorIdentity[]
   auditEvents AuditEvent[]
   invitations WorkspaceInvitation[]
@@ -1623,4 +1626,65 @@ model ListingTenantRoute {
   workspaceId String @map("workspace_id") @db.Uuid
   listing Listing @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:Restrict,onUpdate:Restrict)
   @@map("listing_tenant_routes")
+}
+
+model AuditDocumentEffect {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  transactionId String @map("transaction_id") @db.VarChar(20)
+  workspaceId String @map("workspace_id") @db.Uuid
+  listingId String @map("listing_id") @db.Uuid
+  applicationId String @map("application_id") @db.Uuid
+  resourceId String @map("resource_id") @db.Uuid
+  resourceType String @map("resource_type")
+  action String
+  sourceUserId String? @map("source_user_id") @db.Uuid
+  revisionBefore Int? @map("revision_before")
+  revisionAfter Int? @map("revision_after")
+  revisionKind String? @map("revision_kind")
+  changes Json
+  occurredAt DateTime @default(dbgenerated("clock_timestamp()")) @map("occurred_at") @db.Timestamptz(6)
+  @@index([transactionId,applicationId],map:"audit_document_effect_transaction")
+  @@map("audit_document_effects")
+}
+
+model AuditPseudonymizationDirective {
+  id String @id @db.Uuid
+  workspaceId String @map("workspace_id") @db.Uuid
+  actorIdentityId String @map("actor_identity_id") @db.Uuid
+  pseudonym String @db.VarChar(100)
+  policyReference String @map("policy_reference") @db.VarChar(160)
+  authorityReference String @map("authority_reference") @db.VarChar(160)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  identity AuditActorIdentity @relation(fields:[actorIdentityId,workspaceId],references:[id,workspaceId],onDelete:Restrict,onUpdate:NoAction,map:"audit_pseudonym_identity_tenant")
+  @@map("audit_pseudonymization_directives")
+}
+
+model AuditLegalHoldDirective {
+  id String @id @db.Uuid
+  workspaceId String @map("workspace_id") @db.Uuid
+  resourceType String @map("resource_type") @db.VarChar(40)
+  resourceId String @map("resource_id") @db.Uuid
+  directive String @db.VarChar(10)
+  predecessorId String? @unique @map("predecessor_id") @db.Uuid
+  policyReference String @map("policy_reference") @db.VarChar(160)
+  authorityReference String @map("authority_reference") @db.VarChar(160)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  workspace ProviderWorkspace @relation(fields:[workspaceId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  predecessor AuditLegalHoldDirective? @relation("HoldChain",fields:[predecessorId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  successor AuditLegalHoldDirective? @relation("HoldChain")
+  @@map("audit_legal_hold_directives")
+}
+
+model AuditRetentionDirective {
+  id String @id @db.Uuid
+  workspaceId String @map("workspace_id") @db.Uuid
+  resourceType String @map("resource_type") @db.VarChar(40)
+  resourceId String @map("resource_id") @db.Uuid
+  fieldGroup String @map("field_group") @db.VarChar(40)
+  retainUntil DateTime @map("retain_until") @db.Timestamptz(3)
+  policyReference String @map("policy_reference") @db.VarChar(160)
+  authorityReference String @map("authority_reference") @db.VarChar(160)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  workspace ProviderWorkspace @relation(fields:[workspaceId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  @@map("audit_retention_directives")
 }

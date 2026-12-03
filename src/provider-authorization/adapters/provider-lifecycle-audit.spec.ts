@@ -4,6 +4,22 @@ import { withListingLifecycleAudit } from '../../listings/listing-audit-boundary
 import { withApplicationLifecycleAudit } from '../../applications/application-audit-boundary';
 import { projectAuditedProviderMutation } from './provider-lifecycle-audit';
 import type { ProviderOperation } from '../operations/provider-operation';
+import { withDocumentMutationAudit } from '../../application-documents/document-mutation-audit';
+
+jest.mock('../../application-documents/document-mutation-audit', () => ({
+  ...jest.requireActual<
+    typeof import('../../application-documents/document-mutation-audit')
+  >('../../application-documents/document-mutation-audit'),
+  withDocumentMutationAudit: jest.fn(
+    (
+      _tx: unknown,
+      _actor: unknown,
+      _application: unknown,
+      _command: unknown,
+      work: () => Promise<unknown>,
+    ) => work(),
+  ),
+}));
 
 jest.mock('../../listings/listing-audit-boundary', () => ({
   withListingLifecycleAudit: jest.fn(
@@ -48,6 +64,7 @@ describe('Provider domain Audit routing', () => {
     expect(await run('listing.write')).toBe(42);
     expect(withListingLifecycleAudit).toHaveBeenCalledTimes(1);
     expect(withApplicationLifecycleAudit).not.toHaveBeenCalled();
+    expect(withDocumentMutationAudit).not.toHaveBeenCalled();
   });
   it('publication/resume and rental closing explicitly coordinate both boundaries', async () => {
     expect(await run('listing.write', true)).toBe(42);
@@ -79,4 +96,16 @@ describe('Provider domain Audit routing', () => {
     expect(withApplicationLifecycleAudit).not.toHaveBeenCalled();
     expect(withListingLifecycleAudit).not.toHaveBeenCalled();
   });
+  it.each<ProviderOperation>([
+    'document.request',
+    'document.review',
+    'verification.decide',
+    'verification.subject.write',
+  ])(
+    '%s requires document evidence in the protected callback',
+    async (operation) => {
+      expect(await run(operation)).toBe(42);
+      expect(withDocumentMutationAudit).toHaveBeenCalledTimes(1);
+    },
+  );
 });

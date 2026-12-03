@@ -26,7 +26,11 @@ describe('Listing Prisma/PostgreSQL shape agreement', () => {
       ],
       {
         encoding: 'utf8',
-        env: { ...process.env, DATABASE_URL: database.toString() },
+        env: {
+          ...process.env,
+          MIGRATION_DATABASE_URL: database.toString(),
+          DATABASE_URL: database.toString(),
+        },
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );

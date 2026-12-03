@@ -8,34 +8,33 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  ServiceUnavailableException,
   StreamableFile,
 } from '@nestjs/common';
-import { createHash, randomUUID } from 'node:crypto';
 import {
   ApplicationDocumentState,
   ApplicationActivityType,
 } from '../generated/prisma/enums';
-import { PrismaService } from '../prisma/prisma.service';
 import {
   ApplicationDocumentAccessService,
   type DocumentAudience,
 } from './application-document-access.service';
-import { ApplicationDocumentConfigService } from './application-document-config.service';
-import { ApplicationDocumentStorageService } from './application-document-storage.service';
+import { DocumentUploadService } from './document-upload.service';
 import { ApplicationDocumentRequestService } from './application-document-request.service';
 import { ApplicationDocumentActivityService } from './application-document-activity.service';
 import { DocumentResponseDto } from './dto/document-response.dto';
+import {
+  DocumentDownloadService,
+  type DocumentHandoff,
+} from './document-download.service';
 import { documentUploadAllowed } from './application-document.policy';
 
 @Injectable()
 export class ApplicationDocumentService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly downloads: DocumentDownloadService,
+    private readonly uploads: DocumentUploadService,
     private readonly listingBoundary: ApplicationListingAccess,
     private readonly access: ApplicationDocumentAccessService,
-    private readonly config: ApplicationDocumentConfigService,
-    private readonly storage: ApplicationDocumentStorageService,
     private readonly requests: ApplicationDocumentRequestService,
     private readonly activity: ApplicationDocumentActivityService,
   ) {}
@@ -76,141 +75,28 @@ export class ApplicationDocumentService {
     );
   }
 
-  async upload(
+  upload(
     applicationId: string,
     requestId: string,
     actor: HumanAuthority,
     input: Express.Multer.File,
   ): Promise<DocumentResponseDto> {
-    const userId = actorIdentity(actor);
-    const bucket = this.config.bucket;
-    void this.config.account;
-    void this.config.planArn;
-    const file = await this.listingBoundary.mutate(
-      actor,
-      'applicant',
-      applicationId,
-      async (tx) => {
-        await this.access.mutation(tx, applicationId, userId, 'applicant');
-      },
-      async (tx) => {
-        await this.access.mutation(tx, applicationId, userId, 'applicant');
-        const request = await tx.applicationDocumentRequest.findFirst({
-          where: { id: requestId, applicationId, closedAt: null },
-          include: { currentFile: true },
-        });
-        if (!request) throw new NotFoundException('Document request not found');
-        if (!documentUploadAllowed(request.currentFile))
-          throw new ConflictException('This request already has a document');
-        const id = randomUUID();
-        const now = Date.now();
-        const attempt = await tx.applicationDocumentFile.create({
-          data: {
-            id,
-            requestId,
-            bucket,
-            storageKey: `documents/${randomUUID()}/${id}`,
-            checksum: createHash('sha256').update(input.buffer).digest('hex'),
-            mimeType: input.mimetype,
-            size: input.buffer.length,
-            recoverAfter: new Date(now + this.config.recoveryDelayMs),
-            expiresAt: new Date(now + this.config.processingTimeoutMs),
-          },
-        });
-        await tx.applicationDocumentRequest.update({
-          where: { id: requestId },
-          data: { currentFileId: id },
-        });
-        return attempt;
-      },
-      'document.request',
-    );
-    let object: { versionId: string; etag: string };
-    try {
-      object = await this.storage.put(file, input.buffer);
-    } catch {
-      await this.prisma.applicationDocumentFile.updateMany({
-        where: { id: file.id, state: ApplicationDocumentState.PROCESSING },
-        data: {
-          state: ApplicationDocumentState.FAILED,
-          failureReason: 'STORAGE_FAILED',
-        },
-      });
-      throw new ServiceUnavailableException('Document upload failed');
-    }
-    const saved = await this.listingBoundary.mutate(
-      actor,
-      'applicant',
-      applicationId,
-      async (tx) => {
-        await this.access.mutation(tx, applicationId, userId, 'applicant');
-      },
-      (tx) =>
-        tx.applicationDocumentFile.update({
-          where: { id: file.id },
-          data: { versionId: object.versionId, etag: object.etag },
-        }),
-      'document.request',
-    );
-    return this.requests.fileDto(saved);
+    return this.uploads.upload(applicationId, requestId, actor, input);
   }
-
   async download(
     applicationId: string,
     documentId: string,
     actor: ApplicationActor,
     audience: DocumentAudience,
+    handoff?: DocumentHandoff,
   ): Promise<StreamableFile> {
-    const userId = actorIdentity(actor);
-    const file = await this.listingBoundary.read(
+    return this.downloads.download(
+      applicationId,
+      documentId,
       actor,
       audience,
-      applicationId,
-      async (tx) => {
-        await this.access.authorize(tx, applicationId, userId, audience);
-      },
-      async (tx) => {
-        await this.access.authorize(tx, applicationId, userId, audience);
-        const file = await tx.applicationDocumentFile.findFirst({
-          where: {
-            id: documentId,
-            request: { applicationId },
-            state: ApplicationDocumentState.AVAILABLE,
-          },
-        });
-        if (!file) throw new NotFoundException('Available document not found');
-        return file;
-      },
-      'document.content.read',
+      handoff,
     );
-    const stream = await this.storage.download(file);
-    try {
-      await this.listingBoundary.read(
-        actor,
-        audience,
-        applicationId,
-        async (tx) => {
-          await this.access.authorize(tx, applicationId, userId, audience);
-        },
-        async (tx) => {
-          await this.access.authorize(tx, applicationId, userId, audience);
-          const current = await tx.applicationDocumentFile.findFirst({
-            where: {
-              id: documentId,
-              state: ApplicationDocumentState.AVAILABLE,
-              request: { applicationId },
-            },
-          });
-          if (!current)
-            throw new NotFoundException('Available document not found');
-        },
-        'document.content.read',
-      );
-      return stream;
-    } catch (error) {
-      stream.getStream().destroy();
-      throw error;
-    }
   }
 
   review(

@@ -11,7 +11,6 @@ import { ApplicationDocumentAccessService } from './application-document-access.
 import { ApplicationDocumentActivityService } from './application-document-activity.service';
 import { ApplicationDocumentConfigService } from './application-document-config.service';
 import { ApplicationDocumentStorageService } from './application-document-storage.service';
-import { ApplicationDocumentFinalizationService } from './application-document-finalization.service';
 
 @Module({
   imports: [
@@ -29,7 +28,6 @@ import { ApplicationDocumentFinalizationService } from './application-document-f
     ApplicationDocumentActivityService,
     ApplicationDocumentConfigService,
     ApplicationDocumentStorageService,
-    ApplicationDocumentFinalizationService,
   ],
   exports: [
     VerificationSubjectService,
@@ -40,7 +38,6 @@ import { ApplicationDocumentFinalizationService } from './application-document-f
     ApplicationDocumentActivityService,
     ApplicationDocumentConfigService,
     ApplicationDocumentStorageService,
-    ApplicationDocumentFinalizationService,
   ],
 })
 export class ApplicationDocumentDomainModule {}

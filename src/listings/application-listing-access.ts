@@ -1,4 +1,9 @@
 import { auditsApplicationLifecycle } from '../applications/application-audit-operations';
+import { randomUUID } from 'node:crypto';
+import {
+  auditsDocumentMutation,
+  withDocumentMutationAudit,
+} from '../application-documents/document-mutation-audit';
 import {
   ForbiddenException,
   Injectable,
@@ -136,7 +141,11 @@ export class ApplicationListingAccess {
     audience: 'provider' | 'applicant',
     id: string,
     policy: ApplicantListingPolicy,
-    mutate: (tx: Prisma.TransactionClient, listingId: string) => Promise<T>,
+    mutate: (
+      tx: Prisma.TransactionClient,
+      listingId: string,
+      context?: AuthorizationContext,
+    ) => Promise<T>,
     operation: ProviderOperation,
     audit: { applicationLifecycle?: boolean } = {},
   ) {
@@ -147,18 +156,34 @@ export class ApplicationListingAccess {
         actor,
         operation,
         id,
-        async (tx, listingId) => {
+        async (tx, listingId, context) => {
           await policy(tx, listingId);
-          return mutate(tx, listingId);
+          return mutate(tx, listingId, context);
         },
       );
     }
     if ('authority' in actor)
       throw new ForbiddenException('Explicit applicant session required');
-    return this.applicant.mutateApplication(actor, id, policy, mutate, {
-      applicationLifecycle:
-        audit.applicationLifecycle === true ||
-        auditsApplicationLifecycle(operation),
-    });
+    const commandId = randomUUID();
+    return this.applicant.mutateApplication(
+      actor,
+      id,
+      policy,
+      auditsDocumentMutation(operation) && actor.mode === 'SESSION_BOUND'
+        ? (tx, listingId) =>
+            withDocumentMutationAudit(
+              tx,
+              { kind: 'USER', authority: actor },
+              id,
+              commandId,
+              () => mutate(tx, listingId),
+            )
+        : mutate,
+      {
+        applicationLifecycle:
+          audit.applicationLifecycle === true ||
+          auditsApplicationLifecycle(operation),
+      },
+    );
   }
 }

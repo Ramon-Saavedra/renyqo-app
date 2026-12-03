@@ -15,6 +15,7 @@ import {
   auditContextMigrations,
   auditDomainMigrations,
   auditLifecycleMigrations,
+  auditVerificationMigrations,
 } from './audit-migrations.fixture';
 import { installTenantContext } from '../src/provider-tenancy/tenant-context';
 import {
@@ -82,6 +83,7 @@ export class ListingWorkspaceFixture extends TenantFixture {
       ...auditContextMigrations,
       ...auditDomainMigrations,
       ...auditLifecycleMigrations,
+      ...auditVerificationMigrations,
     ]) {
       try {
         await this.pool.query(

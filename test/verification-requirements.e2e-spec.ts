@@ -1,3 +1,5 @@
+import { DocumentWorkerFixture } from './document-worker.fixture';
+import { ApplicationDocumentStorageService } from '../src/application-documents/application-document-storage.service';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -41,6 +43,7 @@ describe('Verification requirement domain (isolated PostgreSQL schema)', () => {
   const schema = `verify_${randomUUID().replaceAll('-', '')}`;
   const applicationName = schema;
   let admin: Pool;
+  let worker: DocumentWorkerFixture;
   let pool: Pool;
   let prisma: PrismaClient;
   let app: INestApplication;
@@ -90,6 +93,13 @@ describe('Verification requirement domain (isolated PostgreSQL schema)', () => {
     });
     prisma = new PrismaClient({ adapter: new PrismaPg(pool, { schema }) });
     await prisma.$connect();
+    const workerUrl = new URL(url);
+    workerUrl.searchParams.set('schema', schema);
+    worker = new DocumentWorkerFixture({
+      applicationUrl: workerUrl.href,
+      admin,
+    });
+    await worker.start();
     const scoped = new URL(url);
     scoped.searchParams.set('options', `-c search_path=${schema}`);
     const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -143,6 +153,7 @@ describe('Verification requirement domain (isolated PostgreSQL schema)', () => {
   }, 30000);
 
   afterAll(async () => {
+    await worker?.stop();
     await app?.close();
     await prisma?.$disconnect();
     await pool?.end();
@@ -548,7 +559,10 @@ describe('Verification requirement domain (isolated PostgreSQL schema)', () => {
       operation: 'CANCEL',
       requestId: id,
     });
-    await app.get(ApplicationDocumentFinalizationService).process({
+    await new ApplicationDocumentFinalizationService(
+      worker.database,
+      app.get(ApplicationDocumentStorageService),
+    ).process({
       bucket: file.bucket,
       key: file.storageKey,
       versionId: file.versionId!,

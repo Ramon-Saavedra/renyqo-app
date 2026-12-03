@@ -28,6 +28,8 @@
     "glob": "14.0.7"
   },
   "scripts": {
+    "db:provision:api": "node --require dotenv/config scripts/provision-application-runtime.cjs",
+    "db:provision:document-worker": "node --require dotenv/config scripts/provision-document-worker.cjs",
     "build": "nest build",
     "format": "prettier --write \"{src,test,evals}/**/*.{ts,json}\"",
     "format:check": "prettier --check \"{src,test,evals}/**/*.{ts,json}\"",

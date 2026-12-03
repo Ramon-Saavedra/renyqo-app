@@ -1,5 +1,6 @@
 import { Req } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { HttpAdapterHost } from '@nestjs/core';
 import { providerActorFromRequest } from '../provider-authorization/provider-listing-access';
 import {
   Body,
@@ -10,6 +11,7 @@ import {
   Patch,
   Post,
   UseGuards,
+  Res,
 } from '@nestjs/common';
 import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
 import { ApplicationDocumentRequestService } from './application-document-request.service';
@@ -29,6 +31,7 @@ export class ProviderDocumentsController {
   constructor(
     private readonly requests: ApplicationDocumentRequestService,
     private readonly documents: ApplicationDocumentService,
+    private readonly transport: HttpAdapterHost,
   ) {}
 
   @Get('document-requests')
@@ -78,12 +81,19 @@ export class ProviderDocumentsController {
   @Get('documents/:documentId/content')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
-  download(@Param() params: DocumentFileParamsDto, @Req() request: Request) {
+  download(
+    @Param() params: DocumentFileParamsDto,
+    @Req() request: Request,
+    @Res() response: Response,
+  ) {
     return this.documents.download(
       params.applicationId,
       params.documentId,
       providerActorFromRequest(request),
       'provider',
+      (stream) => {
+        this.transport.httpAdapter.reply(response, stream);
+      },
     );
   }
 

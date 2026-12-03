@@ -52,7 +52,11 @@ async function main() {
       await c.query(
         `SELECT rolcanlogin AND rolinherit AND NOT(rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)
     AND NOT EXISTS(SELECT FROM pg_roles p WHERE p.rolname<>$1 AND p.rolname NOT IN('renyqo_application_runtime','renyqo_workspace_runtime')
-    AND pg_has_role($1,p.oid,'MEMBER')) safe FROM pg_roles WHERE rolname=$1`,
+    AND pg_has_role($1,p.oid,'MEMBER'))
+    AND NOT EXISTS(SELECT FROM pg_auth_members e JOIN pg_roles m ON m.oid=e.member
+      WHERE m.rolname IN($1,'renyqo_application_runtime','renyqo_workspace_runtime') AND e.admin_option)
+    AND NOT EXISTS(SELECT FROM pg_auth_members e WHERE e.member=(SELECT oid FROM pg_roles WHERE rolname=$1) AND NOT e.inherit_option)
+    safe FROM pg_roles WHERE rolname=$1`,
         [login],
       )
     ).rows;
@@ -61,7 +65,7 @@ async function main() {
       `ALTER ROLE ${quoteId(login)} PASSWORD ${quoteText(decodeURIComponent(runtime.password))}`,
     );
     await c.query(`GRANT renyqo_application_runtime TO ${quoteId(login)}`);
-    // All API, session-store and worker pools must resolve the same configured
+    // All API and session-store pools must resolve the same configured
     // schema, including existing parameterized SQL that uses unqualified names.
     const database=decodeURIComponent(runtime.pathname.slice(1));
     await c.query(`ALTER ROLE ${quoteId(login)} IN DATABASE ${quoteId(database)} SET search_path TO ${quoteId(schema)}`);
@@ -76,7 +80,7 @@ async function main() {
     if (!access?.safe) throw new Error('Unsafe application object privileges');
     await c.query('COMMIT');
     console.log(
-      'Application runtime provisioned. Run restricted-login API/session/worker validation before coordinated activation.',
+      'Application runtime provisioned. Provision the dedicated document worker separately before coordinated activation.',
     );
   } catch (error) {
     await c.query('ROLLBACK');

@@ -37,7 +37,7 @@ describe('Verification requirement migration (isolated PostgreSQL)', () => {
       process.execPath,
       ['node_modules/prisma/build/index.js', ...args],
       {
-        env: { ...process.env, DATABASE_URL: url },
+        env: { ...process.env, MIGRATION_DATABASE_URL: url, DATABASE_URL: url },
         encoding: 'utf8',
         timeout: 90000,
       },

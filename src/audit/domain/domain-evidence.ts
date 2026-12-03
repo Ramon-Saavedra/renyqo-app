@@ -21,6 +21,7 @@ export const DOMAIN_AUDIT_SCOPES = [
   'provider.lifecycle',
   'application.lifecycle',
   'application.lifecycle.system',
+  'document.lifecycle',
 ] as const;
 export type DomainAuditScope = (typeof DOMAIN_AUDIT_SCOPES)[number];
 

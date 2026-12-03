@@ -259,7 +259,9 @@ Resources:
         Version: '2012-10-17'
         Statement:
           - Effect: Allow
-            Action: [s3:GetObjectVersion, s3:GetObjectVersionTagging]
+            # HEAD of a known unattached key discovers its immutable version.
+            Action:
+              [s3:GetObject, s3:GetObjectVersion, s3:GetObjectVersionTagging]
             Resource: !Sub '${DocumentsBucket.Arn}/documents/*'
           - Effect: Allow
             Action: [sqs:ReceiveMessage, sqs:DeleteMessage]

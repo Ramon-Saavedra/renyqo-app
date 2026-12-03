@@ -29,6 +29,10 @@ export class ApplicationDocumentStorageService {
     });
   }
 
+  onModuleDestroy(): void {
+    this.client.destroy();
+  }
+
   async put(
     file: ApplicationDocumentFile,
     buffer: Buffer,
@@ -87,6 +91,34 @@ export class ApplicationDocumentStorageService {
         : 'PENDING';
   }
 
+  async recoverVersion(
+    file: ApplicationDocumentFile,
+  ): Promise<ApplicationDocumentFile | null> {
+    if (file.bucket !== this.config.bucket) return null;
+    const head = await this.client.send(
+      new HeadObjectCommand({
+        Bucket: file.bucket,
+        Key: file.storageKey,
+        ExpectedBucketOwner: this.config.account,
+      }),
+    );
+    if (
+      !head.VersionId ||
+      head.VersionId === 'null' ||
+      !head.ETag ||
+      head.Metadata?.['upload-attempt'] !== file.id ||
+      head.Metadata?.sha256 !== file.checksum ||
+      head.ContentLength !== file.size ||
+      head.ContentType !== file.mimeType
+    )
+      return null;
+    return {
+      ...file,
+      versionId: head.VersionId,
+      etag: head.ETag.replaceAll('"', ''),
+    };
+  }
+
   async download(file: ApplicationDocumentFile): Promise<StreamableFile> {
     if ((await this.evidence(file)) !== 'CLEAN')
       throw new ServiceUnavailableException('Document is not available');
@@ -102,6 +134,17 @@ export class ApplicationDocumentStorageService {
       throw new ServiceUnavailableException(
         'Document storage did not return a stream',
       );
+    if (
+      result.VersionId !== file.versionId ||
+      result.ETag?.replaceAll('"', '') !== file.etag ||
+      result.ContentLength !== file.size ||
+      result.ContentType !== file.mimeType
+    ) {
+      result.Body.destroy();
+      throw new ServiceUnavailableException(
+        'Document storage version mismatch',
+      );
+    }
     const extension =
       file.mimeType === 'application/pdf'
         ? 'pdf'

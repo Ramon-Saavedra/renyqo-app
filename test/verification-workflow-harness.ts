@@ -1,3 +1,4 @@
+import { DocumentWorkerFixture } from './document-worker.fixture';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -51,6 +52,7 @@ export class VerificationWorkflowHarness {
   applicant!: WorkflowActor;
   otherApplicant!: WorkflowActor;
   private admin!: Pool;
+  private worker!: DocumentWorkerFixture;
   private pool!: Pool;
   private created = false;
   private displayOrder = 0;
@@ -109,6 +111,13 @@ export class VerificationWorkflowHarness {
       adapter: new PrismaPg(this.pool, { schema: this.schema }),
     });
     await this.prisma.$connect();
+    const workerUrl = new URL(url);
+    workerUrl.searchParams.set('schema', this.schema);
+    this.worker = new DocumentWorkerFixture({
+      applicationUrl: workerUrl.href,
+      admin: this.admin,
+    });
+    await this.worker.start();
     const scoped = new URL(url);
     scoped.searchParams.set('options', `-c search_path=${this.schema}`);
     const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -157,6 +166,7 @@ export class VerificationWorkflowHarness {
 
   async stop() {
     await this.app?.close();
+    await this.worker?.stop();
     await this.prisma?.$disconnect();
     await this.pool?.end();
     if (this.admin) {
@@ -274,7 +284,10 @@ export class VerificationWorkflowHarness {
     const file = await this.prisma.applicationDocumentFile.findUniqueOrThrow({
       where: { id: documentId },
     });
-    await this.app.get(ApplicationDocumentFinalizationService).process({
+    await new ApplicationDocumentFinalizationService(
+      this.worker.database,
+      this.app.get(ApplicationDocumentStorageService),
+    ).process({
       bucket: file.bucket,
       key: file.storageKey,
       versionId: file.versionId!,
