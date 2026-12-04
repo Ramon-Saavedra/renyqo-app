@@ -38,5 +38,5 @@
     "saved_listings",
     "listing_images"
   ],
-  "DELETE": ["outbox_events"]
+  "DELETE": ["outbox_events", "notifications"]
 }
