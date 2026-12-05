@@ -1,11 +1,13 @@
 # Audit ledger — Phase 4.5.10, Slice 2
 
-This page records the Slice 2 foundation. Current bounded domain adoption is
+This page records the Slice 2 execution foundation. Current domain adoption is
 documented in [Slice 3](audit-domain-adoption.md).
 
-This slice adds opt-in execution infrastructure only. AppModule still does not
-import AuditModule; no domain endpoint/worker produces audit automatically. Only
-the foundation activation action is registered. Slice 3 requires separate approval.
+Slice 2 added opt-in execution infrastructure. Adopted endpoints and the
+document worker append audit evidence inside their existing transactions. No
+Nest audit module is registered, and installing the helpers does not audit an
+unadopted command. The foundation activation action is not emitted
+automatically.
 
 ## Explicit execution, not ambient authority
 

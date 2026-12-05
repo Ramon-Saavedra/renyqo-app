@@ -1,12 +1,15 @@
 # Audit ledger — Phase 4.5.10, Slice 1
 
-This page records the Slice 1 baseline. The opt-in execution/query foundations and
-additional controlled helper grants are documented in [Slice 2](audit-context.md).
+This page records the Slice 1 storage contract. The execution foundation is in
+[Slice 2](audit-context.md). Adopted operational coverage is documented in
+[domain adoption](audit-domain-adoption.md),
+[listing and application lifecycle](audit-listing-application-adoption.md), and
+[verification and documents](audit-verification-document-adoption.md).
 
-This is a dormant storage/security foundation. It does not adopt existing business
-mutations, record access, activate onboarding, ownership transfer or removal,
-provide a query endpoint, or claim complete audit coverage. No historical events
-are backfilled. Slice 2 and later domain adoption require separate approval.
+Slice 1 does not activate onboarding, ownership transfer, membership removal, or
+a query endpoint, and it does not backfill history. Those workflows remain
+inactive. The ledger is no longer an unadopted foundation: the adopted business
+and security mutations append their required evidence in the same transaction.
 
 ## Storage contract
 
@@ -16,14 +19,17 @@ source, correlation/causation and command scope/effect identity. Actor reference
 are evidence, never authority. There is no new security epoch, global command-ID
 uniqueness or global commit-order promise. Actor UUIDs are validated at insertion
 without cascading identity FKs. Names and other identity presentation are not
-copied; the protected identity/hold architecture remains for later slices.
+copied. Pseudonymization, legal-hold and retention records exist as dormant
+private tables; no executor is activated.
 
-Only `audit.ledger.activated` V1 is registered. Its resource is the workspace,
-source is INTERNAL, changes is empty and metadata is exactly `{activationVersion:1}`.
-It reserves a genuine future activation boundary; this slice does not emit it
-automatically. Routing/revision/source-evidence fields and INTEGRATION are reserved
-in storage but rejected by this action's contract. New actions require explicit
-forward database validation and matching typed contracts, not arbitrary JSON.
+`audit.ledger.activated` V1 remains the reserved activation action. Its resource
+is the workspace, source is INTERNAL, changes is empty and metadata is exactly
+`{activationVersion:1}`. This storage slice does not emit it automatically.
+Later slices register the adopted action contracts through forward database
+checks and matching typed catalogs. Routing/revision/source-evidence fields and
+INTEGRATION stay reserved where an action contract rejects them. New actions
+require explicit forward database validation and matching typed contracts, not
+arbitrary JSON.
 
 ## Payload and persistence boundary
 
@@ -33,11 +39,12 @@ constraints independently reject unknown/sensitive payload keys and non-matching
 action versions. JSON payloads have an 8 KiB ceiling; invalid evidence is rejected,
 never silently truncated. There is no blacklist-only generic entity serializer.
 
-`AuditModule` has no exports and is not registered in AppModule. The invoker-only
-`append_audit_event` primitive belongs to the existing non-login, NOBYPASSRLS
-invariant role. Application runtime cannot execute it or access the table at all.
-Future adoption must introduce a reviewed domain/authority adapter; passing actor
-IDs or installing tenant context alone does not authorize an action.
+There is no Nest audit module, and AppModule does not register one. Adopted
+domain code calls the audit helpers directly inside its existing transaction.
+The invoker-only `append_audit_event` primitive belongs to the existing
+non-login, NOBYPASSRLS invariant role. Application runtime cannot execute it or
+access the table directly. Passing actor IDs or installing tenant context alone
+does not authorize an action.
 
 ## Database security and rollout
 

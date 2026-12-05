@@ -58,12 +58,16 @@ jobs:
       - run: npx prisma generate
       - name: Check shard verification helper
         run: |
-          npx eslint scripts/e2e-shards.cjs scripts/e2e-shards.test.cjs
-          node --test scripts/e2e-shards.test.cjs
+          npx eslint scripts/e2e-shards.cjs scripts/e2e-shards.test.cjs scripts/provision-failure.cjs scripts/provision-failure.test.cjs
+          node --test scripts/e2e-shards.test.cjs scripts/provision-failure.test.cjs
       - name: Verify complete, disjoint shard discovery
         id: discovery
         run: node scripts/e2e-shards.cjs discover "$RUNNER_TEMP/e2e-discovery.json"
       - run: npx prisma migrate deploy
+      - name: Check provisioning failure diagnostics
+        run: node --test scripts/provision-failure.test.cjs
+        env:
+          PROVISION_DIAGNOSTIC_URL: postgresql://ci:ci@localhost:5432/renyqo_e2e
       - name: Run E2E shard
         id: tests
         run: >-
