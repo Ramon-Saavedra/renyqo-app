@@ -1,6 +1,7 @@
 const { Client } = require('pg');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
+const { reportProvisionFailure } = require('./provision-failure.cjs');
 const grantMatrix=require('../src/provider-tenancy/application-runtime-grants.json');
 const quoteId = (value) => '"' + value.replaceAll('"', '""') + '"';
 const quoteText = (value) => "'" + value.replaceAll("'", "''") + "'";
@@ -83,15 +84,12 @@ async function main() {
       'Application runtime provisioned. Provision the dedicated document worker separately before coordinated activation.',
     );
   } catch (error) {
-    await c.query('ROLLBACK');
+    await c.query('ROLLBACK').catch(() => undefined);
     throw error;
   } finally {
     await c.end();
   }
 }
-main().catch(() => {
-  console.error(
-    'Application runtime provisioning failed; no credential fallback is permitted.',
-  );
-  process.exitCode = 1;
+main().catch((error) => {
+  reportProvisionFailure('application', error);
 });

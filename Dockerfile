@@ -15,7 +15,7 @@ RUN addgroup -g 1001 -S nodejs \
 
 COPY --chown=migrate:nodejs prisma/ ./prisma/
 COPY --chown=migrate:nodejs prisma.config.ts ./
-COPY --chown=migrate:nodejs scripts/provision-application-runtime.cjs scripts/provision-document-worker.cjs scripts/application-runtime-grants.sql ./scripts/
+COPY --chown=migrate:nodejs scripts/provision-application-runtime.cjs scripts/provision-document-worker.cjs scripts/provision-failure.cjs scripts/application-runtime-grants.sql ./scripts/
 COPY --chown=migrate:nodejs src/provider-tenancy/application-runtime-grants.json ./src/provider-tenancy/
 COPY --chown=migrate:nodejs src/application-documents/worker/document-worker-privileges.sql ./src/application-documents/worker/
 

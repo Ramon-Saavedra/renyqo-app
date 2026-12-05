@@ -171,6 +171,8 @@ actor/participant distinction, before-role-change capture, profile edits, legacy
 absence, raw SQL tampering, backfill and preflight rollback. Existing parity/drift,
 invitation/seat, authorization and full regressions remain required.
 
-Frontend Team/actor chips, fixing legacy “Du” provider labels, message sender/read
-attribution (4.5.11), realtime and the audit ledger (4.5.10) remain deferred. No
+Frontend Team/actor chips, fixing legacy “Du” provider labels, and message
+sender/read attribution (4.5.11) remain deferred. The Phase 4.5.10 audit ledger
+records the adopted operational mutations; it does not provide the 4.5.11
+attribution UI. Realtime remains a separate transport. No
 ownership-transfer/removal/reinstatement endpoint or permission UI is activated.

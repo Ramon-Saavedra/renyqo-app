@@ -46,7 +46,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/e2e-shards.cjs', 'scripts/e2e-shards.test.cjs'],
+    files: [
+      'scripts/e2e-shards.cjs',
+      'scripts/e2e-shards.test.cjs',
+      'scripts/provision-failure.cjs',
+      'scripts/provision-failure.test.cjs',
+    ],
     extends: [tseslint.configs.disableTypeChecked],
     rules: {
       '@typescript-eslint/no-require-imports': 'off',

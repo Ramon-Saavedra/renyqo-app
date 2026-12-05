@@ -188,7 +188,9 @@ not a promise that every external network operation finishes before it expires.
    environment and run `npm run db:provision:api`.
 4. Set a distinct `DOCUMENT_WORKER_DATABASE_URL` for the same database/schema and
    run `npm run db:provision:document-worker`. Repeated provisioning is supported;
-   unsafe existing grants fail closed. The migration image includes these scripts.
+   unsafe existing grants fail closed. A failed provision exits non-zero with a
+   sanitized reason and database error code when one exists, and the rollout
+   stops. The migration image includes these scripts.
 5. Inject the API login as `DATABASE_URL` into the API/session processes. Inject
    only `DOCUMENT_WORKER_DATABASE_URL` into the document worker, together with its
    existing storage/queue settings and least-privilege AWS identity.

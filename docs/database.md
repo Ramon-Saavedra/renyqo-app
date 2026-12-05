@@ -67,7 +67,11 @@ administrator must own the migration objects and be able to create/alter roles
 and grant the application/worker roles. Compose's local administrator satisfies
 this requirement. Runtime logins must not receive superuser, BYPASSRLS, role or
 database creation authority, or ownership of application objects. Provisioning
-rejects unsafe existing authority and supports repeated execution.
+rejects unsafe existing authority and supports repeated execution. A failure
+exits non-zero with a stable reason (`configuration`, `connection`,
+`authentication`, `privilege`, or `unexpected`) and a database error code when
+one is available. It does not print the connection string, password, SQL, or a
+credential-bearing stack. A non-zero exit still means the runtime must not start.
 
 Generate the Prisma client:
 

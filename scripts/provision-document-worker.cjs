@@ -1,4 +1,5 @@
 const { Client } = require('pg');
+const { reportProvisionFailure } = require('./provision-failure.cjs');
 
 const identifier = (value) => '"' + value.replaceAll('"', '""') + '"';
 const literal = (value) => "'" + value.replaceAll("'", "''") + "'";
@@ -66,14 +67,13 @@ async function provision() {
       throw new Error('Unsafe existing worker object privileges');
     await db.query('COMMIT');
   } catch (error) {
-    await db.query('ROLLBACK');
+    await db.query('ROLLBACK').catch(() => undefined);
     throw error;
   } finally {
     await db.end();
   }
 }
 
-provision().catch(() => {
-  console.error('Document worker credential provisioning failed');
-  process.exitCode = 1;
+provision().catch((error) => {
+  reportProvisionFailure('worker', error);
 });
