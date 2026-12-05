@@ -4,7 +4,7 @@ This page records the Slice 1 storage contract. The execution foundation is in
 [Slice 2](audit-context.md). Adopted operational coverage is documented in
 [domain adoption](audit-domain-adoption.md),
 [listing and application lifecycle](audit-listing-application-adoption.md), and
-[verification and documents](audit-verification-documents.md).
+[verification and documents](audit-verification-document-adoption.md).
 
 Slice 1 does not activate onboarding, ownership transfer, membership removal, or
 a query endpoint, and it does not backfill history. Those workflows remain

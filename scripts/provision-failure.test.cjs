@@ -74,6 +74,31 @@ nodeTest(
       'Document worker credential provisioning failed. reason=unexpected code=42601',
     ]);
     assert.equal(worker[0].includes(secret), false);
+    for (const message of [
+      'Unsafe application grant role',
+      'Unsafe application role graph',
+    ]) {
+      const grant = new Error(message);
+      grant.code = 'P0001';
+      assert.deepEqual(classifyProvisionFailure(grant), {
+        category: 'privilege',
+        code: 'P0001',
+      });
+      const reportedGrant = capture('application', grant);
+      assert.deepEqual(reportedGrant, [
+        'Application runtime provisioning failed; no credential fallback is permitted. reason=privilege code=P0001',
+      ]);
+      assert.equal(reportedGrant[0].includes(message), false);
+    }
+    const unrelated = new Error(
+      `Unsafe application grant role ${secret} postgresql://ci:${secret}@db/renyqo`,
+    );
+    unrelated.code = 'P0001';
+    const unrelatedReport = capture('application', unrelated);
+    assert.deepEqual(unrelatedReport, [
+      'Application runtime provisioning failed; no credential fallback is permitted. reason=unexpected code=P0001',
+    ]);
+    assert.equal(unrelatedReport[0].includes(secret), false);
   },
 );
 
@@ -140,6 +165,73 @@ function quoteIdent(value) {
   return `"${value}"`;
 }
 
+function provisionApplication(target) {
+  const runtime = new URL(target);
+  runtime.username = `probe_${randomBytes(6).toString('hex')}`;
+  runtime.password = secret;
+  return runProvision('provision-application-runtime.cjs', {
+    MIGRATION_DATABASE_URL: target,
+    APPLICATION_DATABASE_URL: runtime.toString(),
+  });
+}
+
+function assertSqlPrivilegeFailure(result) {
+  assertClosedFailure(result, 'privilege', secret);
+  assert.match(result.stderr, /code=P0001/);
+  assert.equal(result.stderr.includes('Unsafe application grant role'), false);
+  assert.equal(result.stderr.includes('Unsafe application role graph'), false);
+}
+
+async function withApplicationGrantFailure(target, attribute) {
+  const client = new Client({ connectionString: target });
+  await client.connect();
+  const extra = `probe_${randomBytes(6).toString('hex')}`;
+  try {
+    await client.query(`DO $$ BEGIN
+      IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='renyqo_application_runtime') THEN
+        CREATE ROLE renyqo_application_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
+      END IF;
+    END $$`);
+    if (attribute === 'LOGIN') {
+      await client.query('ALTER ROLE renyqo_application_runtime LOGIN');
+    } else {
+      await client.query(
+        'ALTER ROLE renyqo_application_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB',
+      );
+      await client.query(`CREATE ROLE ${quoteIdent(extra)} NOLOGIN`);
+      await client.query(
+        `GRANT ${quoteIdent(extra)} TO renyqo_application_runtime`,
+      );
+    }
+    try {
+      assertSqlPrivilegeFailure(provisionApplication(target));
+    } finally {
+      if (attribute === 'LOGIN') {
+        await client.query(
+          'ALTER ROLE renyqo_application_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB',
+        );
+      } else {
+        await client.query(
+          `REVOKE ${quoteIdent(extra)} FROM renyqo_application_runtime`,
+        );
+        await client.query(`DROP ROLE ${quoteIdent(extra)}`);
+      }
+    }
+    const [role] = (
+      await client.query(
+        `SELECT rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb AS unsafe,
+                EXISTS(SELECT FROM pg_roles p WHERE p.rolname NOT IN('renyqo_application_runtime','renyqo_workspace_runtime')
+                  AND pg_has_role('renyqo_application_runtime', p.oid, 'MEMBER')) AS extra
+         FROM pg_roles WHERE rolname='renyqo_application_runtime'`,
+      )
+    ).rows;
+    assert.equal(role.unsafe, false);
+    assert.equal(role.extra, false);
+  } finally {
+    await client.end();
+  }
+}
+
 async function withProbe(attributes, run) {
   const target = diagnosticTarget();
   const name = `probe_${randomBytes(6).toString('hex')}`;
@@ -185,6 +277,9 @@ nodeTest(
     assertClosedFailure(authenticated, 'authentication', secret);
     assert.match(authenticated.stderr, /code=28P01/);
     assert.equal(authenticated.stderr.includes(admin.password), false);
+
+    await withApplicationGrantFailure(target, 'LOGIN');
+    await withApplicationGrantFailure(target, 'graph');
 
     await withProbe('SUPERUSER', (name) => {
       const application = new URL(target);

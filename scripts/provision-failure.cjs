@@ -11,6 +11,8 @@ const CONFIGURATION = new Set([
 const PRIVILEGE = new Set([
   'Unsafe existing application role',
   'Unsafe application object privileges',
+  'Unsafe application grant role',
+  'Unsafe application role graph',
   'Unsafe existing worker login',
   'Unsafe existing worker object privileges',
 ]);
