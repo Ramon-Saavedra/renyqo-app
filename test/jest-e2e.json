@@ -4,6 +4,8 @@
   "testEnvironment": "node",
   "setupFiles": ["<rootDir>/e2e-environment.ts"],
   "setupFilesAfterEnv": ["<rootDir>/e2e-suite-hooks.ts"],
+  "maxWorkers": 1,
+  "workerIdleMemoryLimit": "1536MB",
   "testRegex": ".e2e-spec.ts$",
   "transform": {
     "[/\\\\]node_modules[/\\\\]cookie[/\\\\].+\\.js$": [

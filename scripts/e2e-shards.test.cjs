@@ -1,6 +1,12 @@
 const assert = require('node:assert/strict');
 const { test: nodeTest } = require('node:test');
-const { assertPartition, summarizeResults } = require('./e2e-shards.cjs');
+const { join } = require('node:path');
+const { tmpdir } = require('node:os');
+const {
+  assertPartition,
+  loadShardResults,
+  summarizeResults,
+} = require('./e2e-shards.cjs');
 
 nodeTest(
   'accepts a complete, disjoint partition without mutating discovery order',
@@ -54,6 +60,19 @@ nodeTest(
     assert.ok(summary.indexOf('| b |') < summary.indexOf('| a |'));
   },
 );
+
+nodeTest('reports incomplete execution when Jest wrote no results', () => {
+  assert.throws(
+    () =>
+      loadShardResults(join(tmpdir(), 'renyqo-missing-e2e-results.json'), '1'),
+    (error) => {
+      assert.equal(error.code, 'E2E_RESULTS_MISSING');
+      assert.match(error.message, /did not produce results/);
+      assert.match(error.message, /shard stays failed/);
+      return true;
+    },
+  );
+});
 
 for (const [name, change] of [
   ['missing suite', { testResults: [{ name: 'a' }] }],

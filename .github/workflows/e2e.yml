@@ -71,7 +71,7 @@ jobs:
       - name: Run E2E shard
         id: tests
         run: >-
-          npm run test:e2e -- --runInBand --shard=${{ matrix.shard }}/2
+          npm run test:e2e -- --shard=${{ matrix.shard }}/2
           --passWithNoTests=false --json --outputFile="$RUNNER_TEMP/e2e-results.json"
       - name: Verify execution and report timings
         if: ${{ !cancelled() && steps.discovery.outcome == 'success' }}
