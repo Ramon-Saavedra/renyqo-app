@@ -32,4 +32,46 @@ describe('ApplicationMessageService', () => {
     );
     expect(dto).not.toHaveProperty('conversationId');
   });
+
+  it('only exposes historical sender presentation to the provider audience', () => {
+    const message = {
+      id: 'm',
+      sequence: 1,
+      senderType: ConversationSide.PROVIDER,
+      body: 'private',
+      createdAt: new Date(),
+      readAt: null,
+      senderSnapshot: {
+        snapshotVersion: 1,
+        actorUserId: 'u',
+        actorMembershipId: 'm',
+        actorWorkspaceId: 'w',
+        actorRoleAtTime: 'AGENT',
+        actorDisplayNameAtTime: 'Historic name',
+        actorColorAtTime: 'ROYAL_BLUE',
+        capturedAt: new Date().toISOString(),
+      },
+    };
+    expect(
+      service.toDto(message, ConversationSide.PROVIDER).sender,
+    ).toMatchObject({
+      state: 'CAPTURED',
+      snapshot: { actorDisplayNameAtTime: 'Historic name' },
+    });
+    expect(
+      JSON.stringify(service.toDto(message, ConversationSide.APPLICANT)),
+    ).not.toContain('Historic name');
+    expect(
+      service.toDto(
+        { ...message, senderSnapshot: null },
+        ConversationSide.PROVIDER,
+      ).sender?.state,
+    ).toBe('LEGACY_UNSNAPSHOTTED');
+    expect(
+      service.toDto(
+        { ...message, senderType: ConversationSide.APPLICANT },
+        ConversationSide.PROVIDER,
+      ),
+    ).not.toHaveProperty('sender');
+  });
 });

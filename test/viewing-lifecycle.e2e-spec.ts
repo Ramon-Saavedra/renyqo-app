@@ -1,3 +1,4 @@
+import { createMessageFixture } from './messaging-message.fixture';
 import { createEligibleApplicantProfile } from './eligible-applicant-fixture';
 import { clearE2EData } from './e2e-cleanup';
 import { ApplicationLifecycleService } from '../src/applications/application-lifecycle.service';
@@ -1637,7 +1638,7 @@ describe('Viewing lifecycle integration E2E', () => {
     const conversation = await prisma.applicationConversation.create({
       data: { applicationId, applicantRepliesEnabled: true },
     });
-    const message = await prisma.applicationMessage.create({
+    const message = await createMessageFixture(prisma, {
       data: {
         conversationId: conversation.id,
         sequence: 1,

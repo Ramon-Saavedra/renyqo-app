@@ -1,7 +1,12 @@
 // CI-only discovery/execution proof. No database access or test setup changes.
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} = require('node:fs');
 const { relative } = require('node:path');
 
 function assertPartition(all, shards) {
@@ -91,6 +96,17 @@ function summarizeResults(expected, result, shard) {
   return lines.join('\n') + '\n';
 }
 
+function loadShardResults(resultsPath, shard) {
+  if (!existsSync(resultsPath)) {
+    const error = new Error(
+      `E2E shard ${shard} did not produce results at ${resultsPath}. Execution is incomplete. The test process ended before Jest wrote its JSON results. The shard stays failed.`,
+    );
+    error.code = 'E2E_RESULTS_MISSING';
+    throw error;
+  }
+  return JSON.parse(readFileSync(resultsPath, 'utf8'));
+}
+
 function main() {
   const [mode, manifestPath, shard, resultsPath] = process.argv.slice(2);
   assert.ok(manifestPath, 'A temporary discovery manifest path is required');
@@ -107,7 +123,17 @@ function main() {
     assert.ok(shard === '1' || shard === '2', 'Invalid shard index');
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     assertPartition(manifest.all, manifest.shards);
-    const result = JSON.parse(readFileSync(resultsPath, 'utf8'));
+    let result;
+    try {
+      result = loadShardResults(resultsPath, shard);
+    } catch (error) {
+      if (error && error.code === 'E2E_RESULTS_MISSING') {
+        console.error(error.message);
+        process.exitCode = 1;
+        return;
+      }
+      throw error;
+    }
     const summary = summarizeResults(
       manifest.shards[Number(shard) - 1],
       result,
@@ -120,5 +146,5 @@ function main() {
   }
 }
 
-module.exports = { assertPartition, summarizeResults };
+module.exports = { assertPartition, loadShardResults, summarizeResults };
 if (require.main === module) main();

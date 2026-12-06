@@ -1,3 +1,4 @@
+import { createMessageFixture } from './messaging-message.fixture';
 import { createDocumentRequirementFixture } from './document-requirement-fixture';
 import { clearE2EData } from './e2e-cleanup';
 import { randomUUID } from 'node:crypto';
@@ -219,7 +220,7 @@ describe('Attention read-model preparation E2E', () => {
     const count = await prisma.applicationMessage.count({
       where: { conversationId: conversation.id },
     });
-    return prisma.applicationMessage.create({
+    return createMessageFixture(prisma, {
       data: {
         conversationId: conversation.id,
         senderType,

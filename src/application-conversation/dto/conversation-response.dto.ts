@@ -3,7 +3,19 @@ import {
   type ConversationCapabilities,
 } from './compact-conversation-summary.dto';
 import type { ApplicationMessage } from '../../generated/prisma/client';
-import type { ConversationSide } from '../../generated/prisma/enums';
+import { ConversationSide } from '../../generated/prisma/enums';
+import {
+  historicalMemberActor,
+  type HistoricalMemberActor,
+} from '../../member-presentation/actor-snapshot.contract';
+
+type MessageProjection = Pick<
+  ApplicationMessage,
+  'id' | 'sequence' | 'senderType' | 'body' | 'createdAt' | 'readAt'
+> & {
+  senderSnapshot?: unknown;
+  conversationId?: string;
+};
 
 export class ApplicationMessageResponseDto {
   readonly id: string;
@@ -12,14 +24,23 @@ export class ApplicationMessageResponseDto {
   readonly body: string;
   readonly createdAt: Date;
   readonly readAt: Date | null;
+  declare readonly sender?: HistoricalMemberActor;
 
-  constructor(message: ApplicationMessage) {
+  constructor(
+    message: MessageProjection,
+    side: ConversationSide = ConversationSide.APPLICANT,
+  ) {
     this.id = message.id;
     this.sequence = message.sequence;
     this.senderType = message.senderType;
     this.body = message.body;
     this.createdAt = message.createdAt;
     this.readAt = message.readAt;
+    if (
+      side === ConversationSide.PROVIDER &&
+      message.senderType === ConversationSide.PROVIDER
+    )
+      this.sender = historicalMemberActor(message.senderSnapshot);
   }
 }
 

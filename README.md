@@ -31,6 +31,11 @@ The worker does not scan files. GuardDuty does. EventBridge delivers the scan re
 
 ## Infrastructure in this repository
 
+All local validation and Docker cleanup must follow the
+[Docker resource lifecycle policy](docs/docker-resource-lifecycle.md).
+The [test maintainability review](docs/test-maintainability.md) records suite
+boundaries and recommendations for future restructuring.
+
 - `docker-compose.yml` runs PostgreSQL 16 for local development.
 - `docker-compose.e2e.yml` provides the database used by end-to-end tests.
 - `Dockerfile` builds an image that runs `node dist/main` as a non-root user.

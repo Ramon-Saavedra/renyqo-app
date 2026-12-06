@@ -52,6 +52,17 @@ describe('Realtime conversation delivery', () => {
         body: 'must never escape',
       },
     };
+    await context.prisma.outboxEvent.create({
+      data: {
+        id: event.eventId,
+        type: event.type,
+        schemaVersion: event.schemaVersion,
+        applicationId: application.id,
+        conversationId: conversation.id,
+        occurredAt: event.occurredAt,
+        payload: { messageId, messageSequence: 1 },
+      },
+    });
     return { provider, applicant, event, messageId };
   }
 
@@ -171,6 +182,10 @@ describe('Realtime conversation delivery', () => {
       const received = new Promise<unknown>((resolve) =>
         socket.once('domain-event', resolve),
       );
+      await context.prisma.outboxEvent.update({
+        where: { id: event.eventId },
+        data: { type, payload },
+      });
       await publisher.publish({ ...event, type, payload });
       expect(await received).toEqual(
         expect.objectContaining({ type, payload }),

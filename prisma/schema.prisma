@@ -561,6 +561,7 @@ model WorkspaceMembership {
   decidedListingTransfers ListingTransferRequest[] @relation("ListingTransferDecider")
   createdListings Listing[] @relation("ListingCreator")
   responsibleListings Listing[] @relation("ListingResponsible")
+  sentMessages ApplicationMessage[] @relation("MessageSenderMembership")
   outgoingOwnershipIntents OwnershipTransferIntent[] @relation("TransferCurrentOwner")
   planAssignments WorkspacePlanAssignment[]
   planChanges WorkspacePlanChange[]
@@ -1123,6 +1124,8 @@ model ApplicationConversation {
 }
 
 model ApplicationMessage {
+  senderMembershipId String? @map("sender_membership_id") @db.Uuid
+  senderSnapshot Json? @map("sender_snapshot")
   id             String           @id @default(uuid()) @db.Uuid
   conversationId String           @map("conversation_id") @db.Uuid
   sequence       Int
@@ -1132,6 +1135,7 @@ model ApplicationMessage {
   readAt         DateTime?        @map("read_at")
 
   conversation ApplicationConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderMembership WorkspaceMembership? @relation("MessageSenderMembership", fields: [senderMembershipId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([conversationId, sequence])
   @@index([conversationId, senderType, readAt])

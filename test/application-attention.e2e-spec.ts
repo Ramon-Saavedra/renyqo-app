@@ -1,3 +1,4 @@
+import { createMessageFixture } from './messaging-message.fixture';
 import { runSerializableTransaction } from '../src/prisma/run-serializable-transaction';
 import { VerificationRequirementService } from '../src/application-documents/verification-requirement.service';
 import {
@@ -352,7 +353,7 @@ describe('Application attention E2E', () => {
       create: { applicationId: appId },
       update: {},
     });
-    return prisma.applicationMessage.create({
+    return createMessageFixture(prisma, {
       data: {
         conversationId: conversation.id,
         senderType,

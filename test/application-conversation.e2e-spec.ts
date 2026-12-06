@@ -1,3 +1,4 @@
+import { createMessageFixture } from './messaging-message.fixture';
 import { createEligibleApplicantProfile } from './eligible-applicant-fixture';
 import { clearE2EData } from './e2e-cleanup';
 import { randomUUID } from 'node:crypto';
@@ -418,19 +419,20 @@ describe('Application conversation E2E', () => {
   });
 
   it('orders tied timestamps by sequence and paginates without leaking internal fields', async () => {
-    await open();
     await setReplies(true);
-    await applicant.agent
-      .post(path('applicant', '/messages'))
-      .send({ body: 'Reply' })
-      .expect(201);
-    await provider.agent
-      .post(path('provider', '/messages'))
-      .send({ body: 'Third' })
-      .expect(201);
-    await prisma.applicationMessage.updateMany({
-      data: { createdAt: new Date('2026-10-02T12:00:00Z') },
-    });
+    const conversation = await prisma.applicationConversation.findUniqueOrThrow(
+      { where: { applicationId } },
+    );
+    for (const sequence of [1, 2, 3])
+      await createMessageFixture(prisma, {
+        data: {
+          conversationId: conversation.id,
+          sequence,
+          senderType: sequence === 2 ? 'APPLICANT' : 'PROVIDER',
+          body: 'Tied timestamp',
+          createdAt: new Date('2026-10-02T12:00:00Z'),
+        },
+      });
     const first = body(
       await applicant.agent
         .get(path('applicant'))

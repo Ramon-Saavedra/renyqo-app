@@ -406,7 +406,14 @@ Summary fields are `applicationId`, nullable `conversationId` and `openedAt`, `h
 
 Detail adds `messages`, `hasMore`, and nullable `nextAfterSequence`. Messages are ordered by per-conversation `sequence`, independent of timestamp ties. Use `nextAfterSequence` as `afterSequence` for the next page. Reading a page does not mark messages as read.
 
-Messages expose only `id`, `sequence`, `senderType`, `body`, `createdAt`, and nullable `readAt`. The last message includes its timestamp and sender side; no user IDs or profile information are returned. Enum values are stable uppercase API values; labels are translated by the frontend.
+Applicant-facing messages expose only `id`, `sequence`, `senderType`, `body`, `createdAt`, and nullable `readAt`. The last message includes its timestamp and sender side; no user IDs or profile information are returned. Enum values are stable uppercase API values; labels are translated by the frontend.
+
+Authorized provider message projections additionally expose historical `sender` for PROVIDER messages:
+`{ state: "CAPTURED", snapshot: MemberActorSnapshotV1 }` or
+`{ state: "LEGACY_UNSNAPSHOTTED", snapshot: null }`. This includes summary
+`lastMessage`. Identity is server-derived and cannot be supplied on send.
+The shared read-state model remains operational until Slice 2; approved separate
+unread/personal-review semantics are documented in [Team messaging](team-messaging.md).
 
 Bodies are trimmed and limited to 1–4000 characters. Angle brackets and control characters other than tabs and line breaks are rejected. HTML, attachments, documents, unknown request fields, and whitespace-only messages are rejected with HTTP 400. Clients must render body content as text, without HTML parsing or entity decoding. Non-string bodies are rejected even when implicit conversion is enabled globally.
 

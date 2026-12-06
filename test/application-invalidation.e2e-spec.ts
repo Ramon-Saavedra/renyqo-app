@@ -1,3 +1,4 @@
+import { createMessageFixture } from './messaging-message.fixture';
 import { randomUUID } from 'node:crypto';
 import { jest } from '@jest/globals';
 import { connected, realtimeTestApp } from './realtime-test-app';
@@ -468,7 +469,7 @@ describe('Viewing/lifecycle transactional invalidation and Socket.IO', () => {
     const conversation = await context.prisma.applicationConversation.create({
       data: { applicationId: f.application.id, applicantRepliesEnabled: true },
     });
-    const message = await context.prisma.applicationMessage.create({
+    const message = await createMessageFixture(context.prisma, {
       data: {
         conversationId: conversation.id,
         sequence: 1,

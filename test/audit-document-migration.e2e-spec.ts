@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { Pool } from 'pg';
 import { WorkspaceFixture } from './provider-workspaces.fixture';
 import { auditVerificationMigrations } from './audit-migrations.fixture';
+import { messagingMigrations } from './messaging-migrations.fixture';
 import { createPublishedListingForProvider } from './e2e-workspace-listing';
 import { createDocumentEvidenceFixture } from './document-requirement-fixture';
 import { auditEvent } from './audit.fixture';
@@ -84,7 +85,7 @@ describe('Slice 5 fresh deployment and populated upgrade', () => {
     });
     const ledger = await upgrade.prisma.auditEvent.findMany();
     expect(ledger).toHaveLength(1);
-    for (const name of auditVerificationMigrations)
+    for (const name of [...auditVerificationMigrations, ...messagingMigrations])
       await upgrade.pool.query(
         readFileSync(`prisma/migrations/${name}/migration.sql`, 'utf8'),
       );

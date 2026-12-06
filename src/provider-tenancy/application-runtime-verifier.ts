@@ -3,6 +3,7 @@ import { assertRestrictedWorkspaceRuntime } from './runtime-role-verifier';
 import grantMatrix from './application-runtime-grants.json';
 import { assertAuditRuntime } from '../audit/persistence/audit-runtime-verifier';
 import { assertDocumentApiRole } from '../application-documents/document-api-role';
+import { assertMessagingRuntime } from '../application-conversation/messaging-runtime-verifier';
 
 // Activated only by the coordinated 4.5.5 operational Listing cutover. Unlike
 // the workspace-only login, this login must also support existing app modules.
@@ -105,4 +106,5 @@ export async function assertApplicationRuntime(
     throw new Error('Application invitation runtime boundary is unsafe');
   await assertAuditRuntime(db);
   await assertDocumentApiRole(db);
+  await assertMessagingRuntime(db);
 }
