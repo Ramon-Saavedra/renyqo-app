@@ -562,6 +562,8 @@ model WorkspaceMembership {
   createdListings Listing[] @relation("ListingCreator")
   responsibleListings Listing[] @relation("ListingResponsible")
   sentMessages ApplicationMessage[] @relation("MessageSenderMembership")
+  firstReadMessages ApplicationMessage[] @relation("MessageFirstReader")
+  conversationReadStates ConversationMemberReadState[]
   outgoingOwnershipIntents OwnershipTransferIntent[] @relation("TransferCurrentOwner")
   planAssignments WorkspacePlanAssignment[]
   planChanges WorkspacePlanChange[]
@@ -1119,6 +1121,7 @@ model ApplicationConversation {
 
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   messages ApplicationMessage[]
+  memberReadStates ConversationMemberReadState[]
 
   @@map("application_conversations")
 }
@@ -1126,6 +1129,8 @@ model ApplicationConversation {
 model ApplicationMessage {
   senderMembershipId String? @map("sender_membership_id") @db.Uuid
   senderSnapshot Json? @map("sender_snapshot")
+  firstReaderMembershipId String? @map("first_reader_membership_id") @db.Uuid
+  firstReaderSnapshot Json? @map("first_reader_snapshot")
   id             String           @id @default(uuid()) @db.Uuid
   conversationId String           @map("conversation_id") @db.Uuid
   sequence       Int
@@ -1136,10 +1141,26 @@ model ApplicationMessage {
 
   conversation ApplicationConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   senderMembership WorkspaceMembership? @relation("MessageSenderMembership", fields: [senderMembershipId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  firstReaderMembership WorkspaceMembership? @relation("MessageFirstReader", fields: [firstReaderMembershipId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([conversationId, sequence])
   @@index([conversationId, senderType, readAt])
+  @@index([conversationId, senderType, sequence])
   @@map("application_messages")
+}
+
+model ConversationMemberReadState {
+  conversationId String @map("conversation_id") @db.Uuid
+  membershipId String @map("membership_id") @db.Uuid
+  throughSequence Int @map("through_sequence")
+  advancedAt DateTime @map("advanced_at") @db.Timestamptz(3)
+  actorSnapshot Json @map("actor_snapshot")
+
+  conversation ApplicationConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  membership WorkspaceMembership @relation(fields: [membershipId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([conversationId, membershipId])
+  @@map("conversation_member_read_states")
 }
 
 model ApplicationDocumentRequest {

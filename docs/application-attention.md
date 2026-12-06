@@ -59,13 +59,13 @@ authority locks, capability model, revision changes or RLS policies.
 
 All routes are under /api/v1 and require authenticated, active users; applicant routes require the applicant audience, and provider routes require current workspace/listing participation.
 
-| Method | Route                                            | Response                                                      |
-| ------ | ------------------------------------------------ | ------------------------------------------------------------- |
-| GET    | /provider/applications/:applicationId/attention  | Application attention detail                                  |
-| GET    | /applicant/applications/:applicationId/attention | Application attention detail                                  |
-| GET    | /provider/attention                              | Provider totals, listing totals and application summary page  |
-| GET    | /provider/listings/:listingId/attention          | Authorized workspace listing totals and application summary page             |
-| GET    | /applicant/attention                             | Applicant totals, listing totals and application summary page |
+| Method | Route                                            | Response                                                         |
+| ------ | ------------------------------------------------ | ---------------------------------------------------------------- |
+| GET    | /provider/applications/:applicationId/attention  | Application attention detail                                     |
+| GET    | /applicant/applications/:applicationId/attention | Application attention detail                                     |
+| GET    | /provider/attention                              | Provider totals, listing totals and application summary page     |
+| GET    | /provider/listings/:listingId/attention          | Authorized workspace listing totals and application summary page |
+| GET    | /applicant/attention                             | Applicant totals, listing totals and application summary page    |
 
 Aggregate query inputs are offset (default 0, minimum 0, maximum 1000000) and limit (default 20, range 1–100). UUID parameters must be UUID v4. Unknown inputs are rejected. Application pages sort by application ID ascending, independently of badge totals. Listing totals sort by listing ID ascending. Provider results include authorized workspace listings with zero attention. Applicant results include only listings represented by their own applications.
 
@@ -87,7 +87,7 @@ These targets are existing public API resource identifiers. Internal storage key
 
 ## Unread and lifecycle
 
-Application detail exposes historicalUnreadMessageCount and actionableUnreadMessageCount. Historical unread counts incoming messages with readAt null, using the conversation domain's predicate. Sequence-based acknowledgement remains unchanged. Messages create no pending-action obligation. Reading and unread counts are independent from write permission, including while applicant replies are disabled.
+Application detail exposes historicalUnreadMessageCount and actionableUnreadMessageCount. Historical unread counts incoming messages with readAt null, using the conversation domain's predicate. For a provider that is the primary new-message count: Applicant messages not yet acknowledged by any authorized agency member. Messages already acknowledged by another member are pending personal review on the conversation summary and are excluded here, from actionable unread, and from ordinary new-message totals. Sequence-based acknowledgement remains unchanged. Messages create no pending-action obligation. Reading and unread counts are independent from write permission, including while applicant replies are disabled.
 
 Actionable unread is historical unread only while the application is ACTIVE and its listing is PUBLISHED or PAUSED; otherwise it is zero. Operational aggregate totals and compact application summaries expose only actionableUnreadMessageCount. Historical unread is available in detail for reading/acknowledgement and never becomes a terminal-process badge.
 
@@ -161,41 +161,66 @@ Example (illustrative listing/request IDs and timestamp):
     "applicationsWithPendingActions": 1,
     "totalPendingActions": 1,
     "actionableUnreadMessageCount": 0,
-    "categories": { "documentUploadCount": 1, "documentReviewCount": 0, "viewingActionCount": 0 },
+    "categories": {
+      "documentUploadCount": 1,
+      "documentReviewCount": 0,
+      "viewingActionCount": 0
+    },
     "nextRevalidateAt": null
   },
-  "listings": [{
-    "listingId": "11111111-1111-4111-8111-111111111111",
-    "applicationsWithPendingActions": 1,
-    "totalPendingActions": 1,
-    "actionableUnreadMessageCount": 0,
-    "categories": { "documentUploadCount": 1, "documentReviewCount": 0, "viewingActionCount": 0 },
-    "nextRevalidateAt": null
-  }],
-  "items": [{
-    "applicationId": "be46d33c-c376-4db7-be59-bed35b1a008e",
-    "listingId": "11111111-1111-4111-8111-111111111111",
-    "listingTitle": "Zimmer in Nordhorn",
-    "listingCity": "Nordhorn",
-    "pendingActionCount": 1,
-    "hasPendingAction": true,
-    "actionableUnreadMessageCount": 0,
-    "categories": { "documentUploadCount": 1, "documentReviewCount": 0, "viewingActionCount": 0 },
-    "targets": [{
+  "listings": [
+    {
+      "listingId": "11111111-1111-4111-8111-111111111111",
+      "applicationsWithPendingActions": 1,
+      "totalPendingActions": 1,
+      "actionableUnreadMessageCount": 0,
+      "categories": {
+        "documentUploadCount": 1,
+        "documentReviewCount": 0,
+        "viewingActionCount": 0
+      },
+      "nextRevalidateAt": null
+    }
+  ],
+  "items": [
+    {
       "applicationId": "be46d33c-c376-4db7-be59-bed35b1a008e",
       "listingId": "11111111-1111-4111-8111-111111111111",
-      "section": "DOCUMENTS",
-      "requestId": "22222222-2222-4222-8222-222222222222"
-    }],
-    "documentIndicators": [{
-      "requestId": "22222222-2222-4222-8222-222222222222",
-      "type": "SCHUFA",
-      "customLabel": null,
-      "status": "UPLOAD_REQUIRED"
-    }],
-    "nextRevalidateAt": null
-  }],
-  "pagination": { "offset": 0, "limit": 20, "totalApplications": 1, "hasMore": false }
+      "listingTitle": "Zimmer in Nordhorn",
+      "listingCity": "Nordhorn",
+      "pendingActionCount": 1,
+      "hasPendingAction": true,
+      "actionableUnreadMessageCount": 0,
+      "categories": {
+        "documentUploadCount": 1,
+        "documentReviewCount": 0,
+        "viewingActionCount": 0
+      },
+      "targets": [
+        {
+          "applicationId": "be46d33c-c376-4db7-be59-bed35b1a008e",
+          "listingId": "11111111-1111-4111-8111-111111111111",
+          "section": "DOCUMENTS",
+          "requestId": "22222222-2222-4222-8222-222222222222"
+        }
+      ],
+      "documentIndicators": [
+        {
+          "requestId": "22222222-2222-4222-8222-222222222222",
+          "type": "SCHUFA",
+          "customLabel": null,
+          "status": "UPLOAD_REQUIRED"
+        }
+      ],
+      "nextRevalidateAt": null
+    }
+  ],
+  "pagination": {
+    "offset": 0,
+    "limit": 20,
+    "totalApplications": 1,
+    "hasMore": false
+  }
 }
 ```
 

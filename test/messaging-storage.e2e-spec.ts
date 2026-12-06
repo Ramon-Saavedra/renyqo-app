@@ -209,7 +209,11 @@ describe('Messaging SQL integrity and FORCE RLS with restricted logins', () => {
       options: `-c search_path=${f.db.schema}`,
     });
     try {
-      for (const table of ['application_messages', 'application_conversations'])
+      for (const table of [
+        'application_messages',
+        'application_conversations',
+        'conversation_member_read_states',
+      ])
         await expect(c.query(`SELECT * FROM ${table}`)).rejects.toMatchObject({
           code: '42501',
         });

@@ -5,6 +5,12 @@ import { ApplicationMessageResponseDto } from './dto/conversation-response.dto';
 import { ConversationQueryDto } from './dto/conversation-query.dto';
 import { MAX_MESSAGE_LENGTH, PLAIN_TEXT_MESSAGE } from './dto/send-message.dto';
 import { incomingUnreadMessages } from './application-conversation.policy';
+import {
+  acknowledgeProviderMessages,
+  providerReadProgress,
+  type ProviderReadAcknowledgement,
+  type ProviderReadProgress,
+} from './conversation-read-state';
 
 @Injectable()
 export class ApplicationMessageService {
@@ -29,7 +35,13 @@ export class ApplicationMessageService {
     tx: Prisma.TransactionClient,
     conversationId: string,
     side: ConversationSide,
-  ): Promise<{ lastMessage: ApplicationMessage | null; unreadCount: number }> {
+    membershipId?: string,
+  ): Promise<
+    {
+      lastMessage: ApplicationMessage | null;
+      unreadCount: number;
+    } & Partial<ProviderReadProgress>
+  > {
     const conversation = await tx.applicationConversation.findUniqueOrThrow({
       where: { id: conversationId },
       select: {
@@ -44,6 +56,9 @@ export class ApplicationMessageService {
     return {
       lastMessage: conversation.messages[0] ?? null,
       unreadCount: conversation._count.messages,
+      ...(membershipId
+        ? await providerReadProgress(tx, conversationId, membershipId)
+        : {}),
     };
   }
 
@@ -98,6 +113,20 @@ export class ApplicationMessageService {
       data: { readAt: new Date() },
     });
     return result.count;
+  }
+
+  markProviderReadWithinTransaction(
+    tx: Prisma.TransactionClient,
+    conversationId: string,
+    membershipId: string,
+    throughSequence: number,
+  ): Promise<ProviderReadAcknowledgement> {
+    return acknowledgeProviderMessages(
+      tx,
+      conversationId,
+      membershipId,
+      throughSequence,
+    );
   }
 
   toDto(

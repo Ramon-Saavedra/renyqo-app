@@ -47,7 +47,13 @@ describe('ApplicationConversationService workflow state', () => {
   const messages = {
     snapshot: jest.fn(),
     toDto: new ApplicationMessageService().toDto,
+    markReadWithinTransaction: jest.fn(),
+    markProviderReadWithinTransaction: jest.fn(),
   };
+  const membership = {
+    membershipId: '00000000-0000-4000-8000-000000000091',
+  };
+  const outbox = { messageCreated: jest.fn(), readAdvanced: jest.fn() };
   let service: ApplicationConversationService;
 
   beforeEach(async () => {
@@ -73,10 +79,14 @@ describe('ApplicationConversationService workflow state', () => {
               _side: unknown,
               _applicationId: string,
               policy: (client: typeof tx) => Promise<unknown>,
-              produce: (client: typeof tx) => Promise<unknown>,
+              produce: (
+                client: typeof tx,
+                listingId?: string,
+                context?: { membershipId: string },
+              ) => Promise<unknown>,
             ) => {
               await policy(tx);
-              return produce(tx);
+              return produce(tx, 'listing', membership);
             },
             mutate: async (
               _actor: unknown,
@@ -86,10 +96,11 @@ describe('ApplicationConversationService workflow state', () => {
               produce: (
                 client: typeof tx,
                 listingId: string,
+                context?: { membershipId: string },
               ) => Promise<unknown>,
             ) => {
               await policy(tx);
-              return produce(tx, 'listing');
+              return produce(tx, 'listing', membership);
             },
           },
         },
@@ -97,10 +108,7 @@ describe('ApplicationConversationService workflow state', () => {
         { provide: ApplicationActivityService, useValue: {} },
         {
           provide: ConversationOutboxProducer,
-          useValue: {
-            messageCreated: jest.fn(),
-            readAdvanced: jest.fn(),
-          },
+          useValue: outbox,
         },
       ],
     }).compile();
@@ -239,5 +247,46 @@ describe('ApplicationConversationService workflow state', () => {
       service.summary('application', unitActor(userId, side), side),
     ).rejects.toThrow('Application not found');
     expect(messages.snapshot).not.toHaveBeenCalled();
+  });
+
+  it('emits applicant read invalidation only when agency acknowledgement changes', async () => {
+    messages.markProviderReadWithinTransaction.mockResolvedValue({
+      markedCount: 0,
+      personalThroughSequence: 1,
+      personalAcknowledgedCount: 0,
+    });
+    await expect(
+      service.markRead(
+        'application',
+        unitActor('provider', ConversationSide.PROVIDER),
+        ConversationSide.PROVIDER,
+        1,
+      ),
+    ).resolves.toMatchObject({
+      markedCount: 0,
+      personalThroughSequence: 1,
+      personalAcknowledgedCount: 0,
+    });
+    expect(outbox.readAdvanced).not.toHaveBeenCalled();
+    messages.markProviderReadWithinTransaction.mockResolvedValue({
+      markedCount: 2,
+      personalThroughSequence: 2,
+      personalAcknowledgedCount: 2,
+    });
+    await service.markRead(
+      'application',
+      unitActor('provider', ConversationSide.PROVIDER),
+      ConversationSide.PROVIDER,
+      1,
+    );
+    expect(outbox.readAdvanced).toHaveBeenCalledTimes(1);
+    const calls = outbox.readAdvanced.mock.calls as unknown[][];
+    expect(calls[0]?.[1]).toMatchObject({
+      markedCount: 2,
+      readerSide: ConversationSide.PROVIDER,
+    });
+    expect(JSON.stringify(calls[0]?.[1])).not.toContain(
+      membership.membershipId,
+    );
   });
 });

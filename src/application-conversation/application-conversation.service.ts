@@ -56,14 +56,21 @@ export class ApplicationConversationService {
       async (tx) => {
         await this.access.authorize(tx, applicationId, userId, side);
       },
-      async (tx) => {
+      async (tx, _listingId, context) => {
         const application = await this.access.authorize(
           tx,
           applicationId,
           userId,
           side,
         );
-        return this.toSummary(tx, application, side);
+        return this.toSummary(
+          tx,
+          application,
+          side,
+          side === ConversationSide.PROVIDER
+            ? context?.membershipId
+            : undefined,
+        );
       },
       'conversation.read',
     );
@@ -83,14 +90,21 @@ export class ApplicationConversationService {
       async (tx) => {
         await this.access.authorize(tx, applicationId, userId, side);
       },
-      async (tx) => {
+      async (tx, _listingId, context) => {
         const application = await this.access.authorize(
           tx,
           applicationId,
           userId,
           side,
         );
-        const summary = await this.toSummary(tx, application, side);
+        const summary = await this.toSummary(
+          tx,
+          application,
+          side,
+          side === ConversationSide.PROVIDER
+            ? context?.membershipId
+            : undefined,
+        );
         const page = application.conversation
           ? await this.messages.readPage(
               tx,
@@ -130,7 +144,14 @@ export class ApplicationConversationService {
           userId,
           side,
         );
-        const summary = await this.toSummary(tx, application, side);
+        const summary = await this.toSummary(
+          tx,
+          application,
+          side,
+          side === ConversationSide.PROVIDER
+            ? context?.membershipId
+            : undefined,
+        );
         if (!summary.canCurrentUserSend) {
           throw new ConflictException(
             'The conversation does not allow this side to send now',
@@ -200,7 +221,7 @@ export class ApplicationConversationService {
       async (tx) => {
         await this.access.authorize(tx, applicationId, userId, side);
       },
-      async (tx) => {
+      async (tx, _listingId, context) => {
         const application = await this.access.lockAndAuthorize(
           tx,
           applicationId,
@@ -208,7 +229,12 @@ export class ApplicationConversationService {
           side,
         );
         if (!application.conversation) {
-          return new MarkConversationReadResponseDto(0);
+          return new MarkConversationReadResponseDto(
+            0,
+            side === ConversationSide.PROVIDER
+              ? { throughSequence: null, acknowledgedCount: 0 }
+              : undefined,
+          );
         }
         const snapshot = await this.messages.snapshot(
           tx,
@@ -219,6 +245,32 @@ export class ApplicationConversationService {
           throw new BadRequestException(
             'throughSequence exceeds the last message',
           );
+        }
+        if (side === ConversationSide.PROVIDER) {
+          if (!context?.membershipId) {
+            throw new ConflictException('Provider membership is required');
+          }
+          const acknowledged =
+            await this.messages.markProviderReadWithinTransaction(
+              tx,
+              application.conversation.id,
+              context.membershipId,
+              throughSequence,
+            );
+          if (acknowledged.markedCount > 0) {
+            await this.outbox.readAdvanced(tx, {
+              applicationId,
+              conversationId: application.conversation.id,
+              occurredAt: new Date(),
+              readerSide: side,
+              throughSequence,
+              markedCount: acknowledged.markedCount,
+            });
+          }
+          return new MarkConversationReadResponseDto(acknowledged.markedCount, {
+            throughSequence: acknowledged.personalThroughSequence,
+            acknowledgedCount: acknowledged.personalAcknowledgedCount,
+          });
         }
         const count = await this.messages.markReadWithinTransaction(
           tx,
@@ -246,10 +298,24 @@ export class ApplicationConversationService {
     tx: Prisma.TransactionClient,
     application: ConversationApplication,
     side: ConversationSide,
+    membershipId?: string,
   ): Promise<ConversationSummaryResponseDto> {
+    if (side === ConversationSide.PROVIDER && !membershipId) {
+      throw new ConflictException('Provider membership is required');
+    }
     const snapshot = application.conversation
-      ? await this.messages.snapshot(tx, application.conversation.id, side)
-      : { lastMessage: null, unreadCount: 0 };
+      ? await this.messages.snapshot(
+          tx,
+          application.conversation.id,
+          side,
+          membershipId,
+        )
+      : {
+          lastMessage: null,
+          unreadCount: 0,
+          pendingPersonalReviewCount: 0,
+          personalThroughSequence: null,
+        };
     const capabilities = conversationCapabilities(
       application,
       application.conversation?.applicantRepliesEnabled ?? false,
@@ -265,6 +331,13 @@ export class ApplicationConversationService {
       snapshot.lastMessage
         ? this.messages.toDto(snapshot.lastMessage, side)
         : null,
+      side === ConversationSide.PROVIDER
+        ? {
+            pendingPersonalReviewCount:
+              snapshot.pendingPersonalReviewCount ?? 0,
+            personalThroughSequence: snapshot.personalThroughSequence ?? null,
+          }
+        : undefined,
     );
   }
 }

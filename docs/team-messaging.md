@@ -71,15 +71,18 @@ Audit event or message content in Audit is introduced.
 
 ## Deployment
 
-Three additive migrations separate sender integrity, tenant RLS and bounded
-delivery resolution. Previously merged migrations and existing data are unchanged.
-The RLS migration establishes the existing NOLOGIN application grant role if
-provisioning has not yet created it; login credentials remain provisioning-only.
+Sender integrity, tenant RLS, bounded delivery resolution and member read state
+are separate additive migrations. Previously merged migrations and existing
+message bodies, sender snapshots and `readAt` values are unchanged. No personal
+cursor or first reader is backfilled. The RLS migration establishes the existing
+NOLOGIN application grant role if provisioning has not yet created it; login
+credentials remain provisioning-only.
 
 1. Back up and rehearse the populated upgrade on an isolated restore.
 2. Stop/drain old API writers and outbox delivery processes. Mixed old/new writers
-   are unsupported: old provider INSERTs cannot satisfy required attribution, and
-   old unscoped conversation routing cannot read the newly protected table.
+   are unsupported. An old provider INSERT cannot satisfy sender attribution, and
+   an old mark-read of an Applicant message sets `readAt` without the required
+   first reader or personal cursor. The database rejects that acknowledgement.
 3. Apply migrations with the deployment-only MIGRATION_DATABASE_URL.
 4. Re-run `npm run db:provision:api` from the matching release revision with the
    administrator and existing APPLICATION_DATABASE_URL. Prisma migrate deploy is
@@ -87,31 +90,97 @@ provisioning has not yet created it; login credentials remain provisioning-only.
 5. Start the new API with its restricted DATABASE_URL; require privilege checks,
    health/readiness and restricted-login smoke tests before restoring traffic.
 6. Resume the matching outbox dispatcher/Applicant realtime transport and validate
-   delivery. The document worker credential and authority remain separate.
+   delivery. The document worker credential and authority remain separate. It has
+   no access to conversations, messages or member read cursors.
 
-Do not roll back to an old writer after cutover. Prefer forward repair; any
-restore requires the coordinated backup/release procedure. No data reset is needed.
+Do not roll back to an old writer after cutover. Dropping the new reader columns
+or cursor table destroys first-reader evidence or personal progress; it does not
+itself remove existing `readAt` or sender snapshots. Prefer a new forward corrective
+migration and matching provisioning. `prisma migrate deploy` skips migrations
+already recorded as applied; rerunning it does not repair manually changed objects.
+A database restore is a separate, coordinated recovery operation using a verified
+backup and compatible application revision, with an explicit data-loss window.
+Normal deployment requires no data reset.
 
-## Slice 2 decisions: approved, not implemented
+The two unmerged read-state migrations retain their separate identities because
+both were already applied in retained disposable environments. The first adds
+storage; the second completes insertion and acknowledgment evidence protection.
+Avoid cosmetic consolidation that would invalidate those migration histories.
+These unmerged definitions are finalized before release: existing disposable
+instances with earlier checksums are evidence, not upgrade targets for the revised
+branch. Validate fresh and populated upgrades from the committed Slice 1 baseline;
+never rewrite a merged migration or edit migration history to conceal a mismatch.
 
-Slice 1 temporarily retains the shared provider readAt model. It does not create
-member cursors, first-reader attribution or personal-review counters.
+## Member read state
 
-D1: individual acknowledgement must be independent from agency acknowledgement.
-The primary provider unread counter includes only incoming Applicant messages not
-yet acknowledged by any authorized agency member, subject to existing lifecycle
-rules. Incoming Applicant messages acknowledged by another member but not the
-current member are **pending personal review**, shown separately and excluded
-from primary unread/actionable counts and ordinary new-message alerts.
+D1 keeps two provider-side concepts. `unreadCount` is Applicant messages whose
+agency `readAt` is still null. `pendingPersonalReviewCount` is Applicant messages
+already acknowledged by some authorized member and not yet covered by the current
+member's cursor. Personal review does not increase the primary counter, actionable
+attention or ordinary new-message alerts. A newly assigned member who can see 20
+agency-acknowledged Applicant messages and 3 unacknowledged messages therefore
+has unread 3 and personal review 20. Acknowledging all 23 clears both counters
+for that member, records the first reader only for the 3 newly acknowledged
+messages, and leaves every other member's cursor where it was.
 
-For example, a newly assigned member with access to 20 agency-acknowledged
-Applicant messages and 3 unacknowledged messages has 3 new unread messages and
-20 pending personal reviews. Preserve existing individual cursors across access
-changes. Historical review stays visible only while currently authorized.
-Expose historical first-reader attribution internally only where reliable
-evidence exists; older acknowledgements without reader identity stay explicitly
-unattributed. Never fabricate individual reading history.
+D2: provider-authored messages increment neither provider-side counter. They stay
+visible with the Slice 1 sender snapshot. Applicant unread continues to count
+provider messages with `readAt` null.
 
-D2: only incoming Applicant messages contribute to either provider-side counter.
-OWNER/AGENT messages increment neither counter. These decisions are reserved for
-Slice 2; no related persistence or frontend functionality is activated here.
+`conversation_member_read_states` stores one cursor per conversation and canonical
+membership: `throughSequence`, the time of the latest effective advancement, and
+the MemberActorSnapshot V1 captured for that advancement. Rows are created only
+when that member's acknowledgement moves the cursor forward. A repeated or lower
+sequence does not rewrite the cursor, its timestamp or its snapshot. There is no
+per-message receipt and no second agency cursor. Membership comes from the
+authorized transaction, never from the client.
+
+For an Applicant message, the first agency acknowledgement writes `readAt`,
+`firstReaderMembershipId` and `firstReaderSnapshot` together. Those three stay
+immutable. A later reader advances only their own cursor and does not emit
+another Applicant `conversation.read.advanced` event. Provider messages keep
+Applicant `readAt` and never receive a member reader. Historical rows that
+already had `readAt` stay explicitly unattributed. The restricted
+application runtime cannot INSERT an Applicant row that already carries
+`readAt`; only the protected mark-read UPDATE path may record agency
+acknowledgement for new messages. A cursor is cumulative
+acknowledgement evidence. It does not prove the member opened every earlier
+message and it is not a per-message timestamp.
+
+Listing reassignment does not reset or advance cursors. The previous agent loses
+access unless another current authority remains. The same membership later
+regains its existing cursor and the counts are recalculated. Suspension, removal,
+capability loss and session revocation block reads and acknowledgement. Historical
+rows do not keep that access alive. Dormant membership and ownership workflows
+stay inactive.
+
+Provider team fan-out, recipient resolution and personal invalidation delivery
+remain Phase 4.5.12. The compatible seam is the existing Applicant
+`conversation.read.advanced` payload (`readerSide`, `throughSequence`,
+`markedCount`), emitted only when agency `readAt` changes. It carries no member
+identity and no message body. A later phase can add a provider-only signal
+without changing that Applicant contract.
+
+Personal counters for one conversation are three indexed lookups: unread
+Applicant messages, the single cursor row, and acknowledged Applicant messages
+above that cursor. Attention still loads primary unread for a batch of
+applications in one query. Pending personal review is not added to that batch.
+
+Acknowledgment remains synchronous and atomic, including large unread histories.
+Row triggers protect immutable identity/content and acknowledgment transitions;
+a statement trigger validates every newly acknowledged row's presentation against
+canonical membership evidence, grouped by conversation, member and snapshot.
+Transition tables are private to the statement; there is no writable runtime cache
+or trigger bypass. Invalid evidence aborts the whole operation, including cursor
+and outbox writes. PostgreSQL supplies acknowledgment timestamps.
+The fixed transition-table query is replanned for each statement so a plan cached
+for a small population cannot produce quadratic joins on a later large batch.
+
+The four-second protected statement limit and existing lock order are unchanged.
+Full acknowledgment still updates each eligible message and its indexes; storage
+and work grow with message count. Indexed reads do not imply constant-time counts.
+The performance regression covers full 100/1,000/10,000-message acknowledgment,
+large personal review, mixed history, incremental/idempotent progression and a
+multi-conversation portfolio. Its repeated service and HTTP samples are reported
+separately. First-access samples are not a guarantee of cold PostgreSQL caches,
+and small sample sets do not establish production tail-latency guarantees.

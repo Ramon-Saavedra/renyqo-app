@@ -22,9 +22,9 @@ State-changing requests (`POST`, `PUT`, `PATCH`, and `DELETE`) must send the ses
 
 ## Health
 
-| Method | Path             | Auth | Description    |
-| ------ | ---------------- | ---- | -------------- |
-| `GET`  | `/api/v1/health` | No   | Liveness probe |
+| Method | Path             | Auth | Description                             |
+| ------ | ---------------- | ---- | --------------------------------------- |
+| `GET`  | `/api/v1/health` | No   | Liveness probe                          |
 | `GET`  | `/api/v1/ready`  | No   | Readiness: PostgreSQL connectivity only |
 
 ## Auth
@@ -54,8 +54,8 @@ Password recovery uses Amazon SES. `POST /api/v1/auth/forgot-password` always re
 
 ## Me
 
-| Method | Path                          | Auth    | Description                        |
-| ------ | ----------------------------- | ------- | ---------------------------------- |
+| Method | Path                          | Auth    | Description                                                                 |
+| ------ | ----------------------------- | ------- | --------------------------------------------------------------------------- |
 | `GET`  | `/api/v1/me/onboarding-state` | Session | Return role-based onboarding state (explicit workspace for provider counts) |
 
 For a provider without `x-workspace-id`, onboarding returns `{ "role": "provider", "nextStep": "select_workspace" }`; discover memberships through `GET /api/v1/provider/workspaces` and select explicitly, even for a single PERSONAL workspace. With a valid explicit selection, onboarding returns the selected authorized portfolio count state (`hasCreatedFirstListing`, `create_first_listing` / `dashboard`). No first workspace is inferred. Applicant onboarding remains `browse_listings`.
@@ -80,22 +80,22 @@ For active applicants, both collection and detail responses expose application s
 
 Supported query parameters for `GET /api/v1/listings`:
 
-| Parameter       | Type    | Description                                                                                                                                       |
-| --------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `query`         | string  | Free-text search over title, city, ZIP and district (ILIKE)                                                                                       |
-| `city`          | string  | Filter by city (case-insensitive)                                                                                                                 |
-| `minRent`       | number  | Minimum cold rent                                                                                                                                 |
-| `maxRent`       | number  | Maximum cold rent                                                                                                                                 |
-| `minRooms`      | number  | Minimum rooms                                                                                                                                     |
-| `maxRooms`      | number  | Maximum rooms                                                                                                                                     |
-| `minLivingArea` | number  | Minimum living area                                                                                                                               |
-| `maxLivingArea` | number  | Maximum living area                                                                                                                               |
-| `availableBy`   | string  | Filter to listings available on or before a date (YYYY-MM-DD). Interpreted in `Europe/Berlin`. Listings with `availableFrom = null` are excluded. |
-| `sort`          | string  | Sort order: `newest` (default), `price-asc`, `price-desc`, `area-desc`                                                                            |
-| `onlyMatching`  | boolean | Requires an applicant session (`400` for anonymous, `403` for non-applicants). Filters canonical matching results in PostgreSQL; missing profiles yield no matches.  |
-| `petsPolicy`    | string  | Filter by pets policy: `ALLOWED`, `BY_ARRANGEMENT`, `NOT_ALLOWED`                                                                                 |
-| `limit`         | number  | Page size (default 20, max 50)                                                                                                                    |
-| `cursor`        | string  | Opaque cursor for next page                                                                                                                       |
+| Parameter       | Type    | Description                                                                                                                                                         |
+| --------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`         | string  | Free-text search over title, city, ZIP and district (ILIKE)                                                                                                         |
+| `city`          | string  | Filter by city (case-insensitive)                                                                                                                                   |
+| `minRent`       | number  | Minimum cold rent                                                                                                                                                   |
+| `maxRent`       | number  | Maximum cold rent                                                                                                                                                   |
+| `minRooms`      | number  | Minimum rooms                                                                                                                                                       |
+| `maxRooms`      | number  | Maximum rooms                                                                                                                                                       |
+| `minLivingArea` | number  | Minimum living area                                                                                                                                                 |
+| `maxLivingArea` | number  | Maximum living area                                                                                                                                                 |
+| `availableBy`   | string  | Filter to listings available on or before a date (YYYY-MM-DD). Interpreted in `Europe/Berlin`. Listings with `availableFrom = null` are excluded.                   |
+| `sort`          | string  | Sort order: `newest` (default), `price-asc`, `price-desc`, `area-desc`                                                                                              |
+| `onlyMatching`  | boolean | Requires an applicant session (`400` for anonymous, `403` for non-applicants). Filters canonical matching results in PostgreSQL; missing profiles yield no matches. |
+| `petsPolicy`    | string  | Filter by pets policy: `ALLOWED`, `BY_ARRANGEMENT`, `NOT_ALLOWED`                                                                                                   |
+| `limit`         | number  | Page size (default 20, max 50)                                                                                                                                      |
+| `cursor`        | string  | Opaque cursor for next page                                                                                                                                         |
 
 The response includes `total`, the exact count of filtered results before pagination. Total and page are calculated in a consistent Repeatable Read transaction.
 
@@ -123,20 +123,20 @@ Provider operational endpoints require an authenticated active User/session, an 
 
 `GET /api/v1/provider/workspaces` requires authentication but no workspace header. It returns a deterministically workspace-ID-ordered array of `{ workspaceId, membershipId, role: "OWNER" | "AGENT", kind: "PERSONAL" | "ORGANIZATION" }` for only the session user's ACTIVE memberships in ACTIVE workspaces. Zero memberships returns `[]`; suspended/removed memberships, closing/closed workspaces and foreign members are omitted. These facts support explicit selection, not reusable authorization grants. Every operational request revalidates authority.
 
-| Method  | Path                                     | Auth     | Description                                               |
-| ------- | ---------------------------------------- | -------- | --------------------------------------------------------- |
-| `GET`   | `/api/v1/provider/workspaces`            | Session  | Discover own ACTIVE membership/workspace selectors       |
-| `POST`  | `/api/v1/provider/listings`              | Provider | Protected creation with commandId and workspace quota |
-| `GET`   | `/api/v1/provider/listings`              | Provider | Get the authorized non-RETIRED workspace portfolio     |
-| `GET`   | `/api/v1/provider/listings/:id`          | Provider | Get one authorized workspace listing                                     |
-| `PATCH` | `/api/v1/provider/listings/:id`          | Provider | Update an authorized workspace listing                                   |
+| Method  | Path                                     | Auth     | Description                                                               |
+| ------- | ---------------------------------------- | -------- | ------------------------------------------------------------------------- |
+| `GET`   | `/api/v1/provider/workspaces`            | Session  | Discover own ACTIVE membership/workspace selectors                        |
+| `POST`  | `/api/v1/provider/listings`              | Provider | Protected creation with commandId and workspace quota                     |
+| `GET`   | `/api/v1/provider/listings`              | Provider | Get the authorized non-RETIRED workspace portfolio                        |
+| `GET`   | `/api/v1/provider/listings/:id`          | Provider | Get one authorized workspace listing                                      |
+| `PATCH` | `/api/v1/provider/listings/:id`          | Provider | Update an authorized workspace listing                                    |
 | `PATCH` | `/api/v1/provider/listings/:id/position` | Provider | Move an authorized workspace listing to a position in the workspace order |
-| `PATCH` | `/api/v1/provider/listings/:id/publish`  | Provider | Publish an authorized draft                                    |
-| `PATCH` | `/api/v1/provider/listings/:id/draft`    | Provider | Move a published or paused listing back to draft          |
-| `PATCH` | `/api/v1/provider/listings/:id/pause`    | Provider | Pause an authorized published listing                          |
-| `PATCH` | `/api/v1/provider/listings/:id/resume`   | Provider | Resume an authorized paused listing                            |
-| `PATCH` | `/api/v1/provider/listings/:id/retire`  | Provider | Retire an authorized draft, published, paused, or rented listing      |
-| `PATCH` | `/api/v1/provider/listings/:id/rent`     | Provider | Mark a published or paused listing as rented              |
+| `PATCH` | `/api/v1/provider/listings/:id/publish`  | Provider | Publish an authorized draft                                               |
+| `PATCH` | `/api/v1/provider/listings/:id/draft`    | Provider | Move a published or paused listing back to draft                          |
+| `PATCH` | `/api/v1/provider/listings/:id/pause`    | Provider | Pause an authorized published listing                                     |
+| `PATCH` | `/api/v1/provider/listings/:id/resume`   | Provider | Resume an authorized paused listing                                       |
+| `PATCH` | `/api/v1/provider/listings/:id/retire`   | Provider | Retire an authorized draft, published, paused, or rented listing          |
+| `PATCH` | `/api/v1/provider/listings/:id/rent`     | Provider | Mark a published or paused listing as rented                              |
 
 `GET /api/v1/provider/listings/:id/active-applications` is documented under [Applications](#applications).
 
@@ -148,14 +148,14 @@ Required property fields to publish: `street`, `zip`, `city`, `livingArea`, `roo
 
 Listing lifecycle transitions are guarded. A caller without current workspace/listing authority receives `404`. Any other source state receives `409`. Publish still returns `422` with `missingFields` when a draft is incomplete.
 
-| Action  | Allowed sources                | Effect on `publishedAt`                                      |
-| ------- | ------------------------------ | ------------------------------------------------------------ |
-| Publish | `DRAFT`                        | Set only when it is null. A later publish keeps the original |
-| Draft   | `PUBLISHED`, `PAUSED`          | Preserved                                                    |
-| Pause   | `PUBLISHED`                    | Preserved                                                    |
-| Resume  | `PAUSED`                       | Preserved                                                    |
-| Retire | `DRAFT`, `PUBLISHED`, `PAUSED`, `RENTED` | Preserved                                                    |
-| Rent    | `PUBLISHED`, `PAUSED`          | Preserved                                                    |
+| Action  | Allowed sources                          | Effect on `publishedAt`                                      |
+| ------- | ---------------------------------------- | ------------------------------------------------------------ |
+| Publish | `DRAFT`                                  | Set only when it is null. A later publish keeps the original |
+| Draft   | `PUBLISHED`, `PAUSED`                    | Preserved                                                    |
+| Pause   | `PUBLISHED`                              | Preserved                                                    |
+| Resume  | `PAUSED`                                 | Preserved                                                    |
+| Retire  | `DRAFT`, `PUBLISHED`, `PAUSED`, `RENTED` | Preserved                                                    |
+| Rent    | `PUBLISHED`, `PAUSED`                    | Preserved                                                    |
 
 `RETIRED` is irreversible; `RENTED` permits only retirement. Repeating an action, including a second retirement, returns `409`. Pause hides the listing from applicant discovery and blocks new applications. Existing applications, conversations, documents, and viewings stay in place and follow their current state rules. Resume returns the same listing to `PUBLISHED` without refreshing `publishedAt`.
 
@@ -167,13 +167,13 @@ Provider detail/mutation DTOs expose only their explicit presentation, requireme
 
 All routes below require a current authenticated User/session, an ACTIVE membership in an ACTIVE workspace and explicit `x-workspace-id`. The header is only a selector; current server-side authority and same-workspace eligibility are revalidated. Responsibility does not grant authority independently of membership/User status.
 
-| Method | Path | Authority |
-| --- | --- | --- |
-| `PATCH` | `/api/v1/provider/listings/:id/responsibility` | OWNER direct reassignment to an eligible ACTIVE same-workspace member |
-| `POST` | `/api/v1/provider/listings/:id/transfer-requests` | Current responsible ACTIVE AGENT requests an eligible ACTIVE same-workspace AGENT |
-| `POST` | `/api/v1/provider/listing-transfer-requests/:id/approve` | OWNER approves and applies responsibility atomically |
-| `POST` | `/api/v1/provider/listing-transfer-requests/:id/reject` | OWNER rejects without changing responsibility |
-| `POST` | `/api/v1/provider/listing-transfer-requests/:id/cancel` | Source AGENT cancels its pending request |
+| Method  | Path                                                     | Authority                                                                         |
+| ------- | -------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `PATCH` | `/api/v1/provider/listings/:id/responsibility`           | OWNER direct reassignment to an eligible ACTIVE same-workspace member             |
+| `POST`  | `/api/v1/provider/listings/:id/transfer-requests`        | Current responsible ACTIVE AGENT requests an eligible ACTIVE same-workspace AGENT |
+| `POST`  | `/api/v1/provider/listing-transfer-requests/:id/approve` | OWNER approves and applies responsibility atomically                              |
+| `POST`  | `/api/v1/provider/listing-transfer-requests/:id/reject`  | OWNER rejects without changing responsibility                                     |
+| `POST`  | `/api/v1/provider/listing-transfer-requests/:id/cancel`  | Source AGENT cancels its pending request                                          |
 
 Reassignment accepts `{ targetMembershipId, expectedListingRevision, commandId }`: member and command IDs are UUIDs; the expected revision is an optimistic precondition against the public Listing `revision`. Transfer creation accepts those inputs plus an ISO-8601 `expiresAt`. The three decision routes need no body. The caller-supplied command ID supports request retry identity; it is not a response field. Target acceptance is not required. No implicit cross-workspace reassignment is supported.
 
@@ -250,8 +250,8 @@ Production OpenAI model snapshot policy is documented in [Database](database.md#
 Listing image uploads are stored in Cloudinary and persisted as listing image metadata in PostgreSQL.
 In development, the API can start without Cloudinary credentials. Uploading images still requires the three Cloudinary credential variables; otherwise the upload endpoint returns `503`.
 
-| Method   | Path                                                   | Auth     | Description                                     |
-| -------- | ------------------------------------------------------ | -------- | ----------------------------------------------- |
+| Method   | Path                                                   | Auth     | Description                                                    |
+| -------- | ------------------------------------------------------ | -------- | -------------------------------------------------------------- |
 | `POST`   | `/api/v1/provider/listings/:listingId/images`          | Provider | Upload an additional image for an authorized workspace listing |
 | `GET`    | `/api/v1/provider/listings/:listingId/images`          | Provider | Get the images of an authorized workspace listing              |
 | `PATCH`  | `/api/v1/provider/listings/:listingId/images/order`    | Provider | Reorder the images of an authorized workspace listing          |
@@ -309,20 +309,20 @@ After every delete or reorder, the image at `position` `0` becomes the only cove
 
 ## Applications
 
-| Method   | Path                                                | Auth      | Description                                                         |
-| -------- | --------------------------------------------------- | --------- | ------------------------------------------------------------------- |
-| `GET`    | `/api/v1/listings/:id/eligibility`                  | Applicant | Read generic eligibility for the current applicant                  |
-| `GET` | `/api/v1/applicant/applications/:id/profile-eligibility` | Applicant | Read owned application initial/latest assessment summaries |
-| `POST`   | `/api/v1/listings/:id/apply`                        | Applicant | Apply to a published listing                                        |
-| `GET`    | `/api/v1/applicant/applications`                    | Applicant | Get applications submitted by the current applicant                 |
-| `DELETE` | `/api/v1/applicant/applications/:id`                | Applicant | Withdraw one owned application                                      |
-| `GET`    | `/api/v1/provider/applications`                     | Provider  | Get applications across provider listings                           |
-| `GET`    | `/api/v1/provider/listings/:id/applications`        | Provider  | Get applications for an authorized workspace listing                               |
-| `GET`    | `/api/v1/provider/listings/:id/active-applications` | Provider  | Get ACTIVE applications with provider-safe applicant summaries      |
-| `GET`    | `/api/v1/provider/listings/:id/exited-applications` | Provider  | Get REJECTED and WITHDRAWN applications that were previously ACTIVE |
-| `GET`    | `/api/v1/provider/listings/:id/waiting-count`       | Provider  | Get the waiting application count for an authorized workspace listing              |
-| `PATCH`  | `/api/v1/provider/applications/:id/reject`          | Provider  | Reject one owned ACTIVE application                                 |
-| `PATCH`  | `/api/v1/provider/applications/:id/restore`         | Provider  | Restore one owned REJECTED + NOT_SELECTED application               |
+| Method   | Path                                                     | Auth      | Description                                                           |
+| -------- | -------------------------------------------------------- | --------- | --------------------------------------------------------------------- |
+| `GET`    | `/api/v1/listings/:id/eligibility`                       | Applicant | Read generic eligibility for the current applicant                    |
+| `GET`    | `/api/v1/applicant/applications/:id/profile-eligibility` | Applicant | Read owned application initial/latest assessment summaries            |
+| `POST`   | `/api/v1/listings/:id/apply`                             | Applicant | Apply to a published listing                                          |
+| `GET`    | `/api/v1/applicant/applications`                         | Applicant | Get applications submitted by the current applicant                   |
+| `DELETE` | `/api/v1/applicant/applications/:id`                     | Applicant | Withdraw one owned application                                        |
+| `GET`    | `/api/v1/provider/applications`                          | Provider  | Get applications across provider listings                             |
+| `GET`    | `/api/v1/provider/listings/:id/applications`             | Provider  | Get applications for an authorized workspace listing                  |
+| `GET`    | `/api/v1/provider/listings/:id/active-applications`      | Provider  | Get ACTIVE applications with provider-safe applicant summaries        |
+| `GET`    | `/api/v1/provider/listings/:id/exited-applications`      | Provider  | Get REJECTED and WITHDRAWN applications that were previously ACTIVE   |
+| `GET`    | `/api/v1/provider/listings/:id/waiting-count`            | Provider  | Get the waiting application count for an authorized workspace listing |
+| `PATCH`  | `/api/v1/provider/applications/:id/reject`               | Provider  | Reject one owned ACTIVE application                                   |
+| `PATCH`  | `/api/v1/provider/applications/:id/restore`              | Provider  | Restore one owned REJECTED + NOT_SELECTED application                 |
 
 `GET /api/v1/provider/listings/:id/active-applications` returns at most five `ACTIVE` applications for an authorized workspace listing, ordered internally by `activeAt` ascending with `id` ascending as the deterministic tie-breaker. Legacy `ACTIVE` applications with a missing `activeAt` are backfilled from `createdAt` by migration; non-`ACTIVE` applications are not backfilled. Each item contains only `id`, `listingId`, `status`, `activeAt`, and a nested `applicant` summary with `name`, nullable `peopleCount`, and the nullable Phase 1 `introduction`. The introduction is trimmed plain text with a maximum of 250 characters; legacy profiles may return `null` until the applicant updates their profile. It never includes `WAITING` applications, applicant identifiers, email, household income, income proof, SCHUFA, household breakdowns, pets, smoking, rejection metadata, `queueOrder`, password hashes, or unrelated user fields.
 
@@ -398,22 +398,21 @@ All routes below use the `/api/v1` prefix, session authentication, the correspon
 | GET    | `/{audience}/applications/:applicationId/conversation/summary`  | UUID v4 application ID                                         | Conversation summary              |
 | GET    | `/{audience}/applications/:applicationId/conversation`          | `afterSequence` (default 0), `limit` (default 50, maximum 100) | Summary plus ordered message page |
 | POST   | `/{audience}/applications/:applicationId/conversation/messages` | `{ "body": "Plain text" }`                                     | Created message, HTTP 201         |
-| PATCH  | `/{audience}/applications/:applicationId/conversation/read`     | `{ "throughSequence": 3 }`                                     | `{ "markedCount": 1 }`            |
+| PATCH  | `/{audience}/applications/:applicationId/conversation/read`     | `{ "throughSequence": 3 }`                                     | Read acknowledgement              |
 
-Summary fields are `applicationId`, nullable `conversationId` and `openedAt`, `hasMessages`, `applicantRepliesEnabled`, `canCurrentUserSend`, `canCurrentUserManageApplicantReplies`, nullable `sendBlockReason`, `unreadCount`, and nullable `lastMessage`. `hasMessages` describes history only. The shared policy returns `LIFECYCLE_READ_ONLY` before `APPLICANT_REPLIES_DISABLED` when sending is blocked.
+Summary fields are `applicationId`, nullable `conversationId` and `openedAt`, `hasMessages`, `applicantRepliesEnabled`, `canCurrentUserSend`, `canCurrentUserManageApplicantReplies`, nullable `sendBlockReason`, `unreadCount`, and nullable `lastMessage`. Provider summaries also include `pendingPersonalReviewCount` and nullable `personalThroughSequence`. `hasMessages` describes history only. The shared policy returns `LIFECYCLE_READ_ONLY` before `APPLICANT_REPLIES_DISABLED` when sending is blocked.
 
 `PATCH /provider/applications/:applicationId/conversation/applicant-replies` accepts a strict boolean `{ "applicantRepliesEnabled": true }` and returns authoritative capabilities. Repeating a desired state is idempotent and produces no duplicate activity. Only an owning provider in an ACTIVE application with a PUBLISHED or PAUSED listing may change it. Provider sending is independent of this permission; applicant sending requires it. Permission changes create activities only on actual transitions. Conversation creation may occur before any message. Existing conversations migrate disabled, preserving all messages and reads. Same-application restoration preserves permission; new attempts start disabled.
 
 Detail adds `messages`, `hasMore`, and nullable `nextAfterSequence`. Messages are ordered by per-conversation `sequence`, independent of timestamp ties. Use `nextAfterSequence` as `afterSequence` for the next page. Reading a page does not mark messages as read.
 
-Applicant-facing messages expose only `id`, `sequence`, `senderType`, `body`, `createdAt`, and nullable `readAt`. The last message includes its timestamp and sender side; no user IDs or profile information are returned. Enum values are stable uppercase API values; labels are translated by the frontend.
+Applicant-facing messages expose only `id`, `sequence`, `senderType`, `body`, `createdAt`, and nullable `readAt`. The last message includes its timestamp and sender side; no user IDs, member snapshots, reader identity or personal cursors are returned. Enum values are stable uppercase API values; labels are translated by the frontend.
 
-Authorized provider message projections additionally expose historical `sender` for PROVIDER messages:
-`{ state: "CAPTURED", snapshot: MemberActorSnapshotV1 }` or
-`{ state: "LEGACY_UNSNAPSHOTTED", snapshot: null }`. This includes summary
-`lastMessage`. Identity is server-derived and cannot be supplied on send.
-The shared read-state model remains operational until Slice 2; approved separate
-unread/personal-review semantics are documented in [Team messaging](team-messaging.md).
+`unreadCount` is the primary incoming counter: Applicant messages with `readAt` null for a provider, and provider messages with `readAt` null for an applicant. Provider `pendingPersonalReviewCount` counts Applicant messages already acknowledged by the agency whose sequence is above the current member's cursor. An absent cursor counts as no personal acknowledgement. Provider messages increment neither provider-side counter. `personalThroughSequence` is the current member's cursor, or null when that member has never advanced it. Pending personal review is not part of attention, topbar or actionable unread totals. Those totals keep using `unreadCount`.
+
+Authorized provider message projections additionally expose historical `sender` for PROVIDER messages and, once `readAt` is set, historical `firstReader` for APPLICANT messages. Each is `{ state: "CAPTURED", snapshot: MemberActorSnapshotV1 }` or `{ state: "LEGACY_UNSNAPSHOTTED", snapshot: null }`. A null first reader means the acknowledgement predates reader evidence; it is not inferred. This includes summary `lastMessage`. Identity is server-derived and cannot be supplied on send or read. Applicant projections omit both objects. The semantics are defined in [Team messaging](team-messaging.md).
+
+`markedCount` is the number of messages whose agency `readAt` changed from null on this request. Repeating a cutoff, or a cutoff that only advances the caller's personal cursor, returns `markedCount: 0`. Provider responses also return `personalThroughSequence` after the monotonic update and `personalAcknowledgedCount`, the Applicant messages newly covered by that cursor. Applicant responses contain only `markedCount`. A personal acknowledgement does not emit another Applicant `conversation.read.advanced` event.
 
 Bodies are trimmed and limited to 1–4000 characters. Angle brackets and control characters other than tabs and line breaks are rejected. HTML, attachments, documents, unknown request fields, and whitespace-only messages are rejected with HTTP 400. Clients must render body content as text, without HTML parsing or entity decoding. Non-string bodies are rejected even when implicit conversion is enabled globally.
 

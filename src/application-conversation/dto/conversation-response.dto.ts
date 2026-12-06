@@ -14,7 +14,13 @@ type MessageProjection = Pick<
   'id' | 'sequence' | 'senderType' | 'body' | 'createdAt' | 'readAt'
 > & {
   senderSnapshot?: unknown;
+  firstReaderSnapshot?: unknown;
   conversationId?: string;
+};
+
+type PersonalReadProjection = {
+  pendingPersonalReviewCount: number;
+  personalThroughSequence: number | null;
 };
 
 export class ApplicationMessageResponseDto {
@@ -25,6 +31,7 @@ export class ApplicationMessageResponseDto {
   readonly createdAt: Date;
   readonly readAt: Date | null;
   declare readonly sender?: HistoricalMemberActor;
+  declare readonly firstReader?: HistoricalMemberActor;
 
   constructor(
     message: MessageProjection,
@@ -36,15 +43,21 @@ export class ApplicationMessageResponseDto {
     this.body = message.body;
     this.createdAt = message.createdAt;
     this.readAt = message.readAt;
-    if (
-      side === ConversationSide.PROVIDER &&
-      message.senderType === ConversationSide.PROVIDER
-    )
+    if (side !== ConversationSide.PROVIDER) return;
+    if (message.senderType === ConversationSide.PROVIDER)
       this.sender = historicalMemberActor(message.senderSnapshot);
+    if (
+      message.senderType === ConversationSide.APPLICANT &&
+      message.readAt !== null
+    )
+      this.firstReader = historicalMemberActor(message.firstReaderSnapshot);
   }
 }
 
 export class ConversationSummaryResponseDto extends CompactConversationSummaryDto {
+  declare readonly pendingPersonalReviewCount?: number;
+  declare readonly personalThroughSequence?: number | null;
+
   constructor(
     readonly applicationId: string,
     readonly conversationId: string | null,
@@ -53,8 +66,12 @@ export class ConversationSummaryResponseDto extends CompactConversationSummaryDt
     capabilities: ConversationCapabilities,
     readonly unreadCount: number,
     readonly lastMessage: ApplicationMessageResponseDto | null,
+    personal?: PersonalReadProjection,
   ) {
     super(hasMessages, capabilities);
+    if (!personal) return;
+    this.pendingPersonalReviewCount = personal.pendingPersonalReviewCount;
+    this.personalThroughSequence = personal.personalThroughSequence;
   }
 }
 
@@ -76,6 +93,12 @@ export class ConversationDetailResponseDto extends ConversationSummaryResponseDt
       summary,
       summary.unreadCount,
       summary.lastMessage,
+      summary.pendingPersonalReviewCount === undefined
+        ? undefined
+        : {
+            pendingPersonalReviewCount: summary.pendingPersonalReviewCount,
+            personalThroughSequence: summary.personalThroughSequence ?? null,
+          },
     );
     this.messages = messages;
     this.hasMore = hasMore;
@@ -86,5 +109,18 @@ export class ConversationDetailResponseDto extends ConversationSummaryResponseDt
 }
 
 export class MarkConversationReadResponseDto {
-  constructor(readonly markedCount: number) {}
+  declare readonly personalThroughSequence?: number | null;
+  declare readonly personalAcknowledgedCount?: number;
+
+  constructor(
+    readonly markedCount: number,
+    personal?: {
+      throughSequence: number | null;
+      acknowledgedCount: number;
+    },
+  ) {
+    if (!personal) return;
+    this.personalThroughSequence = personal.throughSequence;
+    this.personalAcknowledgedCount = personal.acknowledgedCount;
+  }
 }

@@ -411,7 +411,11 @@ describe('Application conversation E2E', () => {
           .send({ throughSequence: 3 })
           .expect(200),
       ),
-    ).toEqual({ markedCount: 1 });
+    ).toEqual({
+      markedCount: 1,
+      personalThroughSequence: 3,
+      personalAcknowledgedCount: 1,
+    });
     await applicant.agent
       .patch(path('applicant', '/read'))
       .send({ throughSequence: 4 })
