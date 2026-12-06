@@ -12,6 +12,7 @@ Local development setup remains in [Database](database.md).
 ## Related documentation
 
 - [Database](database.md) for the queue write-stop, household cleanup, and local setup.
+- [Team messaging](team-messaging.md#deployment) for the coordinated sender-attribution/RLS cutover and Applicant routing compatibility.
 - [Viewing workflow rollout](viewing-workflow-rollout.md) for schema-first activation, ledger repair, and forward repair after current workflow writes.
 - [Viewing expiry](viewing-workflow-expiry.md) for the expiry scheduler that runs inside the API process.
 - [Outbox foundation](outbox-foundation.md) for dispatch defaults and single-instance delivery.

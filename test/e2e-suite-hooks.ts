@@ -14,6 +14,13 @@ function skipSharedSuiteFinalizer(testPath: string): boolean {
     return true;
   if (/[/\\]audit-document-.*\.e2e-spec\.ts$/.test(testPath)) return true;
   if (!testPath.endsWith('.e2e-spec.ts')) return true;
+  // These suites own isolated schemas/logins and tear them down themselves.
+  if (
+    /[/\\]messaging-(sender-http|storage|concurrency)\.e2e-spec\.ts$/.test(
+      testPath,
+    )
+  )
+    return true;
   if (
     testPath.includes('member-presentation-') ||
     testPath.includes('member-actor-')

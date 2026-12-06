@@ -9,6 +9,9 @@ export type MemberActorSnapshot = Readonly<{
   actorColorAtTime: MemberColor;
   capturedAt: string;
 }>;
+export type HistoricalMemberActor =
+  | { state: 'CAPTURED'; snapshot: MemberActorSnapshot }
+  | { state: 'LEGACY_UNSNAPSHOTTED'; snapshot: null };
 export function memberActorSnapshot(
   value: unknown,
 ): MemberActorSnapshot | null {
@@ -45,7 +48,7 @@ export function memberActorSnapshot(
     return null;
   return Object.freeze({ ...r }) as MemberActorSnapshot;
 }
-export function historicalMemberActor(value: unknown) {
+export function historicalMemberActor(value: unknown): HistoricalMemberActor {
   const snapshot = memberActorSnapshot(value);
   return snapshot
     ? { state: 'CAPTURED' as const, snapshot }

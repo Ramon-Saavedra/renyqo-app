@@ -18,6 +18,7 @@ import {
   auditVerificationMigrations,
 } from './audit-migrations.fixture';
 import { installTenantContext } from '../src/provider-tenancy/tenant-context';
+import { messagingMigrations } from './messaging-migrations.fixture';
 import {
   seedEntitlementTestCatalog,
   assignEntitlementTestPlan,
@@ -66,7 +67,7 @@ export class ListingWorkspaceFixture extends TenantFixture {
     };
   }
 
-  async activateApplication() {
+  async activateApplication(beforeMessaging?: () => Promise<void>) {
     await this.activate();
     const migrations = 'prisma/migrations';
     for (const name of [
@@ -84,7 +85,9 @@ export class ListingWorkspaceFixture extends TenantFixture {
       ...auditDomainMigrations,
       ...auditLifecycleMigrations,
       ...auditVerificationMigrations,
+      ...messagingMigrations,
     ]) {
+      if (name === messagingMigrations[0]) await beforeMessaging?.();
       try {
         await this.pool.query(
           readFileSync(join(migrations, name, 'migration.sql'), 'utf8'),

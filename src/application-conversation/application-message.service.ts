@@ -51,6 +51,7 @@ export class ApplicationMessageService {
     tx: Prisma.TransactionClient,
     conversationId: string,
     query: ConversationQueryDto,
+    side: ConversationSide,
   ): Promise<{ messages: ApplicationMessageResponseDto[]; hasMore: boolean }> {
     const rows = await tx.applicationMessage.findMany({
       where: { conversationId, sequence: { gt: query.afterSequence } },
@@ -58,7 +59,7 @@ export class ApplicationMessageService {
       take: query.limit + 1,
     });
     return {
-      messages: rows.slice(0, query.limit).map((row) => this.toDto(row)),
+      messages: rows.slice(0, query.limit).map((row) => this.toDto(row, side)),
       hasMore: rows.length > query.limit,
     };
   }
@@ -69,6 +70,7 @@ export class ApplicationMessageService {
     side: ConversationSide,
     sequence: number,
     body: string,
+    senderMembershipId?: string,
   ): Promise<ApplicationMessage> {
     return tx.applicationMessage.create({
       data: {
@@ -76,6 +78,7 @@ export class ApplicationMessageService {
         senderType: side,
         sequence,
         body: this.validateBody(body),
+        senderMembershipId,
       },
     });
   }
@@ -97,7 +100,10 @@ export class ApplicationMessageService {
     return result.count;
   }
 
-  toDto(message: ApplicationMessage): ApplicationMessageResponseDto {
-    return new ApplicationMessageResponseDto(message);
+  toDto(
+    message: ConstructorParameters<typeof ApplicationMessageResponseDto>[0],
+    side: ConversationSide = ConversationSide.APPLICANT,
+  ): ApplicationMessageResponseDto {
+    return new ApplicationMessageResponseDto(message, side);
   }
 }

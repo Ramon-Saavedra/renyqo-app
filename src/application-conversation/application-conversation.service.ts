@@ -92,7 +92,12 @@ export class ApplicationConversationService {
         );
         const summary = await this.toSummary(tx, application, side);
         const page = application.conversation
-          ? await this.messages.readPage(tx, application.conversation.id, query)
+          ? await this.messages.readPage(
+              tx,
+              application.conversation.id,
+              query,
+              side,
+            )
           : { messages: [], hasMore: false };
         return new ConversationDetailResponseDto(
           summary,
@@ -118,7 +123,7 @@ export class ApplicationConversationService {
       async (tx) => {
         await this.access.authorize(tx, applicationId, userId, side);
       },
-      async (tx) => {
+      async (tx, _listingId, context) => {
         const application = await this.access.lockAndAuthorize(
           tx,
           applicationId,
@@ -153,6 +158,9 @@ export class ApplicationConversationService {
           side,
           (summary.lastMessage?.sequence ?? 0) + 1,
           validatedBody,
+          side === ConversationSide.PROVIDER
+            ? context?.membershipId
+            : undefined,
         );
         await this.activity.appendWithinTransaction(tx, {
           applicationId,
@@ -172,7 +180,7 @@ export class ApplicationConversationService {
           messageId: message.id,
           messageSequence: message.sequence,
         });
-        return this.messages.toDto(message);
+        return this.messages.toDto(message, side);
       },
       'conversation.send',
     );
@@ -254,7 +262,9 @@ export class ApplicationConversationService {
       snapshot.lastMessage !== null,
       capabilities,
       snapshot.unreadCount,
-      snapshot.lastMessage ? this.messages.toDto(snapshot.lastMessage) : null,
+      snapshot.lastMessage
+        ? this.messages.toDto(snapshot.lastMessage, side)
+        : null,
     );
   }
 }
