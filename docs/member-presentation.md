@@ -54,25 +54,25 @@ Measured dark surfaces: `#0c0c0e`, `#151518`, `#17171a`.
 These are the current Renyqo frontend theme values. Ink ratios are the minimum
 across those surfaces; fill ratios are label versus fill. Tests enforce >=4.5:1.
 
-| ID / stable order | Fill | Label | Fill contrast | Light ink min | Dark ink min |
-| --- | --- | --- | ---: | ---: | ---: |
-| ROYAL_BLUE | #2455E6 | WHITE | 5.97 | 5.58 | 5.04 |
-| BURGUNDY | #98002E | WHITE | 8.84 | 7.36 | 5.36 |
-| DARK_PURPLE | #6200A3 | WHITE | 10.25 | 8.53 | 5.81 |
-| STRONG_VIOLET | #7C2BEB | WHITE | 6.17 | 5.91 | 5.99 |
-| PETROL_BLUE | #006071 | WHITE | 7.21 | 6.93 | 8.37 |
-| STRONG_CYAN | #00B8D9 | BLACK | 8.86 | 5.70 | 10.08 |
-| TURQUOISE | #00A68A | BLACK | 6.82 | 5.60 | 9.67 |
-| EMERALD_GREEN | #008A50 | BLACK | 4.75 | 5.51 | 9.12 |
-| STRONG_GREEN | #268A10 | BLACK | 4.73 | 5.65 | 9.74 |
-| LIME_GREEN | #A0C900 | BLACK | 10.85 | 5.62 | 12.19 |
-| INDUSTRIAL_YELLOW | #FFCC00 | BLACK | 13.89 | 5.74 | 11.83 |
-| STRONG_ORANGE | #F26600 | BLACK | 6.68 | 5.75 | 7.64 |
-| STRONG_RED | #D92323 | WHITE | 4.98 | 5.39 | 5.63 |
-| FUCHSIA | #B800BC | WHITE | 5.58 | 6.04 | 5.75 |
-| MAGENTA | #CF0069 | WHITE | 5.44 | 5.99 | 5.48 |
-| COPPER | #AD551A | WHITE | 5.13 | 6.38 | 7.62 |
-| INDIGO | #4030B8 | WHITE | 9.00 | 7.49 | 5.54 |
+| ID / stable order | Fill    | Label | Fill contrast | Light ink min | Dark ink min |
+| ----------------- | ------- | ----- | ------------: | ------------: | -----------: |
+| ROYAL_BLUE        | #2455E6 | WHITE |          5.97 |          5.58 |         5.04 |
+| BURGUNDY          | #98002E | WHITE |          8.84 |          7.36 |         5.36 |
+| DARK_PURPLE       | #6200A3 | WHITE |         10.25 |          8.53 |         5.81 |
+| STRONG_VIOLET     | #7C2BEB | WHITE |          6.17 |          5.91 |         5.99 |
+| PETROL_BLUE       | #006071 | WHITE |          7.21 |          6.93 |         8.37 |
+| STRONG_CYAN       | #00B8D9 | BLACK |          8.86 |          5.70 |        10.08 |
+| TURQUOISE         | #00A68A | BLACK |          6.82 |          5.60 |         9.67 |
+| EMERALD_GREEN     | #008A50 | BLACK |          4.75 |          5.51 |         9.12 |
+| STRONG_GREEN      | #268A10 | BLACK |          4.73 |          5.65 |         9.74 |
+| LIME_GREEN        | #A0C900 | BLACK |         10.85 |          5.62 |        12.19 |
+| INDUSTRIAL_YELLOW | #FFCC00 | BLACK |         13.89 |          5.74 |        11.83 |
+| STRONG_ORANGE     | #F26600 | BLACK |          6.68 |          5.75 |         7.64 |
+| STRONG_RED        | #D92323 | WHITE |          4.98 |          5.39 |         5.63 |
+| FUCHSIA           | #B800BC | WHITE |          5.58 |          6.04 |         5.75 |
+| MAGENTA           | #CF0069 | WHITE |          5.44 |          5.99 |         5.48 |
+| COPPER            | #AD551A | WHITE |          5.13 |          6.38 |         7.62 |
+| INDIGO            | #4030B8 | WHITE |          9.00 |          7.49 |         5.54 |
 
 Color always accompanies textual identity. Contrast alone does not prove that
 every pair is perceptually distinguishable, including color-vision deficiencies.
@@ -117,6 +117,12 @@ evidence captures only within its selected tenant; applicant/system facts do not
 gain a provider-member identity. The internal activity timeline/preview projects
 CAPTURED or LEGACY_UNSNAPSHOTTED explicitly. Applicant projections omit snapshots
 and internal member identifiers. Existing WAITING/resource-scope checks remain.
+
+Messaging reuses the same V1 snapshot for a provider sender, the first agency
+reader of an Applicant message, and the member who last advanced a personal read
+cursor. A snapshot records the acknowledgement, not proof that the member opened
+every earlier message, and it never authorizes a later request. Historical
+acknowledgements without a stored reader remain LEGACY_UNSNAPSHOTTED.
 
 This prepares existing evidence for 4.5.10, not an AuditEvent ledger. Existing
 tables retain their domain/retention rules; it is not a blanket RLS or append-only
@@ -164,7 +170,7 @@ No superuser fallback or broader runtime table grants are added.
 
 ## Validation and deferred work
 
-Focused specs: member-presentation-*.e2e-spec.ts and member-actor-*.e2e-spec.ts.
+Focused specs: `member-presentation-*.e2e-spec.ts` and `member-actor-*.e2e-spec.ts`.
 They exercise actual restricted PostgreSQL logins, HTTP projections, observed lock
 waits without sleeps, exhaustion, removal/reinstatement foundation compatibility,
 actor/participant distinction, before-role-change capture, profile edits, legacy

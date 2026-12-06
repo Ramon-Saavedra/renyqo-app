@@ -16,7 +16,7 @@ function skipSharedSuiteFinalizer(testPath: string): boolean {
   if (!testPath.endsWith('.e2e-spec.ts')) return true;
   // These suites own isolated schemas/logins and tear them down themselves.
   if (
-    /[/\\]messaging-(sender-http|storage|concurrency)\.e2e-spec\.ts$/.test(
+    /[/\\]messaging-(sender-http|storage|concurrency|member-read|read-concurrency|read-storage|send-read-concurrency|read-performance)\.e2e-spec\.ts$/.test(
       testPath,
     )
   )

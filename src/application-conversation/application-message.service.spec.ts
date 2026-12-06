@@ -74,4 +74,26 @@ describe('ApplicationMessageService', () => {
       ),
     ).not.toHaveProperty('sender');
   });
+
+  it('exposes first-reader evidence only to providers and only after agency acknowledgement', () => {
+    const message = {
+      id: 'm',
+      sequence: 2,
+      senderType: ConversationSide.APPLICANT,
+      body: 'Need to know',
+      createdAt: new Date(),
+      readAt: new Date(),
+      firstReaderSnapshot: null,
+    };
+    expect(
+      service.toDto(message, ConversationSide.PROVIDER).firstReader,
+    ).toEqual({ state: 'LEGACY_UNSNAPSHOTTED', snapshot: null });
+    expect(service.toDto(message)).not.toHaveProperty('firstReader');
+    expect(
+      service.toDto({ ...message, readAt: null }, ConversationSide.PROVIDER),
+    ).not.toHaveProperty('firstReader');
+    expect(
+      JSON.stringify(service.toDto(message, ConversationSide.APPLICANT)),
+    ).not.toContain('LEGACY_UNSNAPSHOTTED');
+  });
 });

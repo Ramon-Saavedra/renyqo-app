@@ -12,7 +12,11 @@ import { installTenantContext } from '../src/provider-tenancy/tenant-context';
 jest.setTimeout(60000);
 describe('Populated messaging upgrade and existing-login reprovision', () => {
   const f = new ListingWorkspaceFixture();
-  let message: string, conversation: string, member: string, workspace: string;
+  let message: string,
+    historicalApplicantId: string,
+    conversation: string,
+    member: string,
+    workspace: string;
   const readAt = new Date('2026-10-10T12:00:00Z');
   beforeAll(async () => {
     await f.start();
@@ -47,6 +51,12 @@ describe('Populated messaging upgrade and existing-login reprovision', () => {
         [conversation, readAt],
       );
       message = legacy.rows[0].id;
+      const historicalApplicant = await f.pool.query<{ id: string }>(
+        `INSERT INTO application_messages(id,conversation_id,sequence,sender_type,body,read_at)
+         VALUES(gen_random_uuid(),$1,4,'applicant','Historical applicant body',$2) RETURNING id`,
+        [conversation, readAt],
+      );
+      historicalApplicantId = historicalApplicant.rows[0].id;
     });
   });
   afterAll(() => f.stop());
@@ -60,7 +70,27 @@ describe('Populated messaging upgrade and existing-login reprovision', () => {
       readAt,
       senderMembershipId: null,
       senderSnapshot: null,
+      firstReaderMembershipId: null,
+      firstReaderSnapshot: null,
     });
+    const historical = await f.prisma.applicationMessage.findUniqueOrThrow({
+      where: { id: historicalApplicantId },
+    });
+    expect(historical).toMatchObject({
+      body: 'Historical applicant body',
+      readAt,
+      firstReaderMembershipId: null,
+      firstReaderSnapshot: null,
+    });
+    expect(
+      new ApplicationMessageService().toDto(
+        historical,
+        ConversationSide.PROVIDER,
+      ).firstReader,
+    ).toEqual({ state: 'LEGACY_UNSNAPSHOTTED', snapshot: null });
+    expect(
+      new ApplicationMessageService().toDto(historical),
+    ).not.toHaveProperty('firstReader');
     expect(
       new ApplicationMessageService().toDto(row, ConversationSide.PROVIDER)
         .sender,

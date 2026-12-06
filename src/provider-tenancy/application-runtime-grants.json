@@ -13,6 +13,7 @@
     "notifications",
     "application_conversations",
     "application_messages",
+    "conversation_member_read_states",
     "application_document_requests",
     "application_document_files",
     "applicant_profiles",

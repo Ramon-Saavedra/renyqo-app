@@ -41,6 +41,10 @@ never silently truncated. There is no blacklist-only generic entity serializer.
 
 There is no Nest audit module, and AppModule does not register one. Adopted
 domain code calls the audit helpers directly inside its existing transaction.
+Ordinary message acknowledgement and personal read-cursor progression stay in
+the messaging domain. They do not append an Audit event and never place message
+bodies in an Audit payload. Administrative authority changes keep their own
+contracts.
 The invoker-only `append_audit_event` primitive belongs to the existing
 non-login, NOBYPASSRLS invariant role. Application runtime cannot execute it or
 access the table directly. Passing actor IDs or installing tenant context alone

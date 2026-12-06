@@ -51,6 +51,8 @@ export default tseslint.config(
       'scripts/e2e-shards.test.cjs',
       'scripts/provision-failure.cjs',
       'scripts/provision-failure.test.cjs',
+      'scripts/backend-source-provenance.cjs',
+      'scripts/backend-source-provenance.test.cjs',
     ],
     extends: [tseslint.configs.disableTypeChecked],
     rules: {
