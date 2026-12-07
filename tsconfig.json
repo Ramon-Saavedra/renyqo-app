@@ -30,5 +30,5 @@
     ]
   },
   "include": ["src/**/*", "test/**/*.ts"],
-  "exclude": ["node_modules", "dist", "evals", "src/__mocks__/**"]
+  "exclude": ["node_modules", "dist", "evals", "src/__mocks__/**", ".tmp"]
 }
