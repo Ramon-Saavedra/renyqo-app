@@ -127,6 +127,14 @@ The existing frontend consumes canReview/canDownload/canRestore/canPropose and
 conversation/workflow action flags. No raw grant snapshot or new frontend type is
 required. Backend flags remain the UI contract; frontend checks cannot authorize.
 
+Document metadata capabilities are advisory database projections, with the same
+audience and lifecycle policy across legacy lists, verification requirements,
+workspaces and history. They do not query S3. `canDownload` still requires
+DOCUMENT_CONTENT_READ, but current storage availability is checked only by actual
+content access, together with authorization and exact-version CLEAN evidence.
+`canReview` remains a DOCUMENT_REVIEW acknowledgement under domain policy, without
+a storage dependency. Storage outages do not change attention/review-required counts.
+
 ## Later persisted allowlists
 
 Persisted AGENT allowlists need a separate forward migration and OWNER-controlled

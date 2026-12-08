@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   ServiceUnavailableException,
   StreamableFile,
 } from '@nestjs/common';
@@ -12,10 +13,12 @@ import {
 } from '@aws-sdk/client-s3';
 import { Readable } from 'node:stream';
 import { ApplicationDocumentConfigService } from './application-document-config.service';
+import { workerDiagnostic } from './worker/worker-diagnostic';
 import type { ApplicationDocumentFile } from '../generated/prisma/client';
 
 @Injectable()
 export class ApplicationDocumentStorageService {
+  private readonly logger = new Logger(ApplicationDocumentStorageService.name);
   private readonly client: S3Client;
   constructor(private readonly config: ApplicationDocumentConfigService) {
     this.client = new S3Client({
@@ -62,6 +65,7 @@ export class ApplicationDocumentStorageService {
 
   async evidence(
     file: ApplicationDocumentFile,
+    abortSignal?: AbortSignal,
   ): Promise<'CLEAN' | 'PENDING' | 'UNSAFE'> {
     if (!file.versionId || file.bucket !== this.config.bucket) return 'UNSAFE';
     const input = {
@@ -70,7 +74,9 @@ export class ApplicationDocumentStorageService {
       VersionId: file.versionId,
       ExpectedBucketOwner: this.config.account,
     };
-    const head = await this.client.send(new HeadObjectCommand(input));
+    const head = await this.client.send(new HeadObjectCommand(input), {
+      abortSignal,
+    });
     if (
       head.VersionId !== file.versionId ||
       head.Metadata?.['upload-attempt'] !== file.id ||
@@ -80,7 +86,9 @@ export class ApplicationDocumentStorageService {
       head.ETag?.replaceAll('"', '') !== file.etag
     )
       return 'UNSAFE';
-    const tags = await this.client.send(new GetObjectTaggingCommand(input));
+    const tags = await this.client.send(new GetObjectTaggingCommand(input), {
+      abortSignal,
+    });
     const verdict = tags.TagSet?.find(
       (tag) => tag.Key === 'GuardDutyMalwareScanStatus',
     )?.Value;
@@ -120,6 +128,23 @@ export class ApplicationDocumentStorageService {
   }
 
   async download(file: ApplicationDocumentFile): Promise<StreamableFile> {
+    try {
+      return await this.prepareDownload(file);
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      this.logger.warn({
+        signal: 'DOCUMENT_STORAGE_UNAVAILABLE',
+        ...workerDiagnostic(error),
+      });
+      throw new ServiceUnavailableException(
+        'Document storage is temporarily unavailable',
+      );
+    }
+  }
+
+  private async prepareDownload(
+    file: ApplicationDocumentFile,
+  ): Promise<StreamableFile> {
     if ((await this.evidence(file)) !== 'CLEAN')
       throw new ServiceUnavailableException('Document is not available');
     const result = await this.client.send(

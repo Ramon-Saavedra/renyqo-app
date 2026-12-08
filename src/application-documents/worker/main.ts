@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { ApplicationDocumentConfigService } from '../application-document-config.service';
 import { DocumentWorkerModule } from './document-worker.module';
 import { DocumentQueueService } from './document-queue.service';
+import { workerDiagnostic } from './worker-diagnostic';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.createApplicationContext(DocumentWorkerModule);
@@ -20,7 +21,10 @@ async function bootstrap(): Promise<void> {
   }
 }
 
-void bootstrap().catch(() => {
-  new Logger('DocumentWorker').error('Document worker could not start');
+void bootstrap().catch((error: unknown) => {
+  new Logger('DocumentWorker').error({
+    signal: 'WORKER_START_FAILED',
+    ...workerDiagnostic(error),
+  });
   process.exitCode = 1;
 });

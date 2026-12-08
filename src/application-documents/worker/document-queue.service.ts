@@ -10,6 +10,7 @@ import { ApplicationDocumentConfigService } from '../application-document-config
 import { ApplicationDocumentFinalizationService } from '../application-document-finalization.service';
 import { parseGuardDutyEvent } from './guardduty-event.dto';
 import { DocumentRecoveryService } from './document-recovery.service';
+import { workerDiagnostic } from './worker-diagnostic';
 
 @Injectable()
 export class DocumentQueueService implements OnModuleDestroy {
@@ -17,6 +18,10 @@ export class DocumentQueueService implements OnModuleDestroy {
   private readonly client: SQSClient;
   private stopping = false;
   private readonly abort = new AbortController();
+  private readonly diagnostics = new Map<
+    string,
+    { code: string; at: number }
+  >();
   constructor(
     private readonly config: ApplicationDocumentConfigService,
     private readonly finalization: ApplicationDocumentFinalizationService,
@@ -60,12 +65,14 @@ export class DocumentQueueService implements OnModuleDestroy {
           }),
           { abortSignal: this.abort.signal },
         );
+        process.send?.({ type: 'document-worker-poll-ready' });
+        this.diagnostics.delete('WORKER_LOOP_FAILED');
         await Promise.all(
           (result.Messages ?? []).map((message) => this.consume(message)),
         );
-      } catch {
+      } catch (error) {
         if (this.stopping) break;
-        this.logger.error({ signal: 'WORKER_LOOP_FAILED' });
+        this.report('WORKER_LOOP_FAILED', error);
         await this.pause(5000);
       }
     }
@@ -75,11 +82,21 @@ export class DocumentQueueService implements OnModuleDestroy {
     while (!this.stopping) {
       try {
         await this.recovery.run();
-      } catch {
-        this.logger.error({ signal: 'RECOVERY_FAILED' });
+      } catch (error) {
+        this.report('RECOVERY_FAILED', error);
       }
       await this.pause(60_000);
     }
+  }
+
+  private report(signal: string, error: unknown): void {
+    const diagnostic = workerDiagnostic(error);
+    const previous = this.diagnostics.get(signal);
+    const now = Date.now();
+    if (previous?.code === diagnostic.code && now - previous.at < 60_000)
+      return;
+    this.diagnostics.set(signal, { code: diagnostic.code, at: now });
+    this.logger.error({ signal, ...diagnostic });
   }
 
   private async pause(duration: number): Promise<void> {
@@ -102,11 +119,8 @@ export class DocumentQueueService implements OnModuleDestroy {
           ReceiptHandle: message.ReceiptHandle,
         }),
       );
-    } catch {
-      this.logger.error({
-        signal: 'SCAN_DELIVERY_FAILED',
-        messageId: message.MessageId,
-      });
+    } catch (error) {
+      this.report('SCAN_DELIVERY_FAILED', error);
     }
   }
 }

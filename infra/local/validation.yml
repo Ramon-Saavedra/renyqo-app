@@ -1,0 +1,32 @@
+services:
+  migration:
+    profiles: ['validation']
+    image: ${LOCAL_MIGRATION_IMAGE}
+    command: ['node', '-e', 'setInterval(() => {}, 60000)']
+    env_file: ['${LOCAL_DIRECTORY}/migration.env']
+    networks: [runtime]
+    labels:
+      io.renyqo.project: renyqo-app
+      io.renyqo.purpose: validation
+      io.renyqo.run: ${LOCAL_PROJECT}
+      io.renyqo.disposable: 'true'
+  api:
+    profiles: ['validation']
+    image: ${LOCAL_IMAGE}
+    env_file: ['${LOCAL_DIRECTORY}/api.env']
+    environment:
+      NODE_ENV: production
+      CLOUDINARY_CLOUD_NAME: local-validation
+      CLOUDINARY_API_KEY: local-disabled
+      CLOUDINARY_API_SECRET: local-disabled
+      NODE_EXTRA_CA_CERTS: /local-ca.crt
+      AWS_ENDPOINT_URL_S3: https://s3.eu-central-1.amazonaws.com
+      AWS_ENDPOINT_URL: https://moto
+    volumes:
+      - ${LOCAL_DIRECTORY}/certs/ca.crt:/local-ca.crt:ro
+    networks: [runtime]
+    labels:
+      io.renyqo.project: renyqo-app
+      io.renyqo.purpose: validation
+      io.renyqo.run: ${LOCAL_PROJECT}
+      io.renyqo.disposable: 'true'
