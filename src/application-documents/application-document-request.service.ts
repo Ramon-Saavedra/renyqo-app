@@ -17,8 +17,6 @@ import type {
 import { ApplicationDocumentState } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { VerificationRequirementService } from './verification-requirement.service';
-import { ApplicationDocumentStorageService } from './application-document-storage.service';
-import { confirmedDocumentAvailability } from './document-availability';
 import {
   ApplicationDocumentAccessService,
   type DocumentAudience,
@@ -43,7 +41,6 @@ export class ApplicationDocumentRequestService {
     private readonly listingBoundary: ApplicationListingAccess,
     private readonly access: ApplicationDocumentAccessService,
     private readonly requirements: VerificationRequirementService,
-    private readonly storage: ApplicationDocumentStorageService,
   ) {}
 
   list(
@@ -52,44 +49,39 @@ export class ApplicationDocumentRequestService {
     audience: DocumentAudience,
   ): Promise<DocumentRequestResponseDto[]> {
     const userId = actorIdentity(actor);
-    return this.listingBoundary
-      .read(
-        actor,
-        audience,
-        applicationId,
-        async (tx) => {
-          await this.access.authorize(tx, applicationId, userId, audience);
-        },
-        async (tx) => {
-          const application = await this.access.authorize(
-            tx,
-            applicationId,
-            userId,
-            audience,
-          );
-          const requests = await tx.applicationDocumentRequest.findMany({
-            where: { applicationId },
-            include: {
-              files: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-            },
-            orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }],
-          });
-          const mutable = this.access.canMutate(application);
-          const enriched = await loadVerificationIdentities(tx, requests);
-          return {
-            files: requests.flatMap((request) => request.files),
-            dtos: enriched.map((request) =>
-              this.toDto(
-                request,
-                mutable && audience === 'applicant',
-                mutable && audience === 'provider',
-              ),
-            ),
-          };
-        },
-        'document.read',
-      )
-      .then((result) => this.confirmAvailability(result));
+    return this.listingBoundary.read(
+      actor,
+      audience,
+      applicationId,
+      async (tx) => {
+        await this.access.authorize(tx, applicationId, userId, audience);
+      },
+      async (tx) => {
+        const application = await this.access.authorize(
+          tx,
+          applicationId,
+          userId,
+          audience,
+        );
+        const requests = await tx.applicationDocumentRequest.findMany({
+          where: { applicationId },
+          include: {
+            files: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+          },
+          orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }],
+        });
+        const mutable = this.access.canMutate(application);
+        const enriched = await loadVerificationIdentities(tx, requests);
+        return enriched.map((request) =>
+          this.toDto(
+            request,
+            mutable && audience === 'applicant',
+            mutable && audience === 'provider',
+          ),
+        );
+      },
+      'document.read',
+    );
   }
 
   async create(
@@ -139,60 +131,36 @@ export class ApplicationDocumentRequestService {
     ids: string[],
   ) {
     const userId = actor.authority.userId;
-    return this.listingBoundary
-      .read(
-        actor,
-        'provider',
-        applicationId,
-        async (tx) => {
-          await this.access.authorize(tx, applicationId, userId, 'provider');
-        },
-        async (tx) => {
-          const application = await this.access.authorize(
-            tx,
-            applicationId,
-            userId,
-            'provider',
-          );
-          const mutable = this.access.canMutate(application);
-          const rows = await tx.applicationDocumentRequest.findMany({
-            where: { id: { in: ids }, applicationId },
-            include: {
-              files: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-            },
-          });
-          const enriched = await loadVerificationIdentities(tx, rows);
-          return {
-            files: rows.flatMap((row) => row.files),
-            dtos: ids.map((id) => {
-              const row = enriched.find((r) => r.id === id);
-              if (!row)
-                throw new NotFoundException('Document request not found');
-              return this.toDto(row, false, mutable);
-            }),
-          };
-        },
-        'document.read',
-      )
-      .then((result) => this.confirmAvailability(result));
-  }
-
-  private async confirmAvailability(result: {
-    files: ApplicationDocumentFile[];
-    dtos: DocumentRequestResponseDto[];
-  }) {
-    const available = await confirmedDocumentAvailability(
-      result.files,
-      this.storage,
+    return this.listingBoundary.read(
+      actor,
+      'provider',
+      applicationId,
+      async (tx) => {
+        await this.access.authorize(tx, applicationId, userId, 'provider');
+      },
+      async (tx) => {
+        const application = await this.access.authorize(
+          tx,
+          applicationId,
+          userId,
+          'provider',
+        );
+        const mutable = this.access.canMutate(application);
+        const rows = await tx.applicationDocumentRequest.findMany({
+          where: { id: { in: ids }, applicationId },
+          include: {
+            files: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+          },
+        });
+        const enriched = await loadVerificationIdentities(tx, rows);
+        return ids.map((id) => {
+          const row = enriched.find((r) => r.id === id);
+          if (!row) throw new NotFoundException('Document request not found');
+          return this.toDto(row, false, mutable);
+        });
+      },
+      'document.read',
     );
-    return result.dtos.map((request) => ({
-      ...request,
-      documents: request.documents.map((file) => ({
-        ...file,
-        canDownload: file.canDownload && available.has(file.id),
-        canReview: file.canReview && available.has(file.id),
-      })),
-    }));
   }
 
   fileDto(

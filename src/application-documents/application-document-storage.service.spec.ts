@@ -197,6 +197,16 @@ describe('Private document storage', () => {
     expect(command).toBeInstanceOf(HeadObjectCommand);
     expect((command as HeadObjectCommand).input.VersionId).toBeUndefined();
   });
+  it('denies download without a scan tag and never requests object bytes', async () => {
+    mockSend
+      .mockResolvedValueOnce(head())
+      .mockResolvedValueOnce({ TagSet: [] });
+    await expect(storage.download(file)).rejects.toMatchObject({ status: 503 });
+    expect(mockSend.mock.calls.map(([command]) => command)).toEqual([
+      expect.any(HeadObjectCommand),
+      expect.any(GetObjectTaggingCommand),
+    ]);
+  });
   it.each([{ VersionId: 'null' }, { Metadata: {} }, { ContentLength: 900 }])(
     'does not bind invalid recovery evidence %j',
     async (overrides) => {
@@ -230,6 +240,10 @@ describe('Private document storage', () => {
       });
       expect(JSON.stringify(file)).toBe(before);
       expect(mockSend).toHaveBeenCalledTimes(1);
+      expect(mockSend.mock.calls[0][0]).toBeInstanceOf(HeadObjectCommand);
+      expect(
+        (mockSend.mock.calls[0][0] as HeadObjectCommand).input.VersionId,
+      ).toBe(file.versionId);
     },
   );
 });

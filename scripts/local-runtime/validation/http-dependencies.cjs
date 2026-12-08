@@ -109,7 +109,7 @@ async function run() {
         response.body.message,
         'Document storage is temporarily unavailable',
       );
-    stage = 'availability-flags';
+    stage = 'advisory-capabilities';
     const list = await provider.request(
       `/provider/applications/${state.applicationId}/document-requests`,
       { workspaceId: state.workspaceId },
@@ -118,7 +118,8 @@ async function run() {
     const document = list.body
       .flatMap((row) => row.documents)
       .find((file) => file.id === state.file.id);
-    assert.equal(document.canDownload, !unavailable);
+    assert.equal(document.canDownload, true);
+    assert.equal(document.canReview, state.file.reviewed_at === null);
     assert.equal(
       document.state,
       'AVAILABLE',
