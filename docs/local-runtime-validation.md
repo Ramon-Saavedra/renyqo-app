@@ -1,10 +1,85 @@
-# Local runtime reliability and acceptance — 8 December 2026
+# Local runtime validation and PR #191 correction — 8 December 2026
 
-Branch `chore/local-runtime-infrastructure`; HEAD/baseline
-`4efac164988bd600c71ade4e3b05ad7a25a06707`. All changes remain uncommitted.
-No push, PR, migration, dependency upgrade, frontend work or development cutover.
-This report supersedes the earlier phase report; its 48 targeted unit tests and
-13 lifecycle cases remain archived, rather than counted as new regression tests.
+## PR #191 — document capability consistency
+
+Started on clean `chore/local-runtime-infrastructure` at
+`b9eb24bbf7ae795663749f32d9bf564ba9a3f12f`, matching the current PR head verified
+through GitHub. No branch change, commit, push or PR action was performed.
+
+[IMPORTANT #1](https://github.com/Ramon-Saavedra/renyqo-app/pull/191#discussion_r4843625234)
+is resolved by removing live storage probes and the storage dependency from legacy
+list/command-result projections. The unused availability helper and its two obsolete
+tests were removed. Lists remain Prisma-only, including historical files; no cache,
+poller or infrastructure replacement was introduced.
+
+[IMPORTANT #2](https://github.com/Ramon-Saavedra/renyqo-app/pull/191#discussion_r4843625250)
+is resolved by returning canonical domain-derived `canReview`. Review is a database
+acknowledgement; S3 outages do not change eligibility, workspace/attention counts or
+the command policy. `canDownload` is an advisory AVAILABLE-state/actor-permission
+hint. Actual content access still reauthorizes and checks the exact bound version,
+CLEAN evidence and metadata; missing versions fail closed, never use latest-version
+fallback, and upstream errors remain sanitized 503. Worker diagnostics and all
+approved persistence/locking/backup infrastructure remain unchanged.
+
+New real-auth/CSRF/PostgreSQL HTTP tests compare provider/applicant legacy lists,
+canonical requirements, workspace, document/file history, attention and review/cancel
+results with unavailable or nonresponding storage. Closed history keeps download
+hints but cannot be reviewed; Applicant canonical reads remain OPEN-only. Spies
+assert zero evidence/download/upload calls from metadata projections. Existing
+restricted-role/tenant/WAITING and exact-download tests are included in focused
+regression. AWS transport is substituted by existing fixtures; no real AWS is used.
+The old 3,063-test total below is **historical**, not a rerun of corrected source.
+
+| Corrected-source validation                                                                                                       | Result                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `npm run lint`, `npm run typecheck`, `npm run format:check`                                                                       | PASS; explicit CJS/Markdown formatting and CJS ESLint also PASS                                                          |
+| `npm test -- --runInBand application-documents application-attention provider-authorization/capabilities --json --outputFile=...` | **14 suites / 246 tests PASS**, 0 failed/skipped; 11.218 s                                                               |
+| `npm run test:e2e -- --runTestsByPath <18 selected paths> --passWithNoTests=false --json --outputFile=...`                        | **17 unchanged suites / 293 tests PASS** in the initial 376.184 s batch                                                  |
+| Same E2E command for `test/document-capabilities.e2e-spec.ts`                                                                     | **1 suite / 3 tests PASS**, 0 failed/skipped; final 11.705 s                                                             |
+| Final distinct focused E2E coverage                                                                                               | **18 suites / 296 tests verified**, 0 failed/skipped after fixture correction; no weakened assertions or scope reduction |
+| `git diff --check` and staged-diff check                                                                                          | PASS                                                                                                                     |
+
+Initial new-test execution had two 400 responses because the test sent Provider-only
+`lifecycleState=ALL` to Applicant. Correcting only that fixture query respected
+Applicant's OPEN-only contract; the entire new suite was rerun. The passing 17-suite
+results were retained. No production defect, skipped test or failed attempt was
+hidden. Exact Node command arrays (the package-script flags), all 18 paths, timings,
+initial/final Jest JSON and strict disjoint final accounting are private evidence
+in `.local-runtime/pr191-20261208a1/`. Relevant suites cover document access/audit,
+verification, workspace/read models, attention, capabilities and tenant/revocation.
+The focused diff does not justify rerunning unrelated backend/performance suites or
+approved infrastructure builds/restoration. Existing CI must validate the updated
+commit before merge; no new commit or CI claim is made here.
+
+Changed: the request projection service; storage security unit assertions; new
+`test/document-capabilities.e2e-spec.ts`; advisory assertions in
+`scripts/local-runtime/validation/http-dependencies.cjs`; and the five existing
+docs `api.md`, `application-documents.md`, `provider-capabilities.md`,
+`local-runtime.md` and this report. Removed: `document-availability.ts` and its
+obsolete spec. Actual storage/download/authorization policies, Worker, dependencies,
+migrations and infrastructure topology have no changes.
+
+Docker baseline: **7 containers / 12 images / 13 networks / 25 volumes**, 51 cache
+records / **2.143 GB**. Reused the existing PostgreSQL image and created only
+`renyqo-val-pr191-20261208a1-db` (`6ba489782b82`) and explicit volume
+`renyqo-val-pr191-20261208a1-data` (145.8 MB). **Cleanup completed under explicit
+approval:** only that stopped container (16 KB writable) and volume were removed,
+after rechecking full ID, ownership labels, stopped state and absence of foreign
+consumers. No image, network or cache was removed. Final inventory is **7 containers /
+12 images / 13 networks / 25 volumes**; all baseline IDs/volume names and all **51
+cache records / 2.143 GB** are preserved. No task Docker resource remains. Private
+keys, backups and validation evidence remain intact; cleanup preflight, deletion
+results and final verification are retained in the same private evidence directory.
+Logical removal of 145.8 MB of test data does not imply equivalent physical Windows
+disk recovery. No cutover, host restart, commit or push.
+
+## Historical infrastructure validation before PR #191 correction
+
+Original comparison baseline was `4efac164988bd600c71ade4e3b05ad7a25a06707`.
+The following accepted build, lifecycle, restoration and cleanup evidence belongs
+to the original implementation, later committed as `b9eb24b`. It was not
+unnecessarily repeated for this capability-only correction. Superseded live-list
+claims have been corrected; download protections remain unchanged.
 
 ## Architecture, processing and concurrency
 
@@ -145,9 +220,10 @@ shards passed. No application defect, skipped test or weakened guard was disguis
 Production inputs relevant to compilation and the six copied runtime scripts
 remain identical to successful full build evidence. New host lock/backup/restore
 and validation drivers are not copied into production; no unnecessary rebuild was
-performed. Earlier targeted fixes remain: sanitized storage-download 503, detailed
-live availability checks outside transactions (four concurrent, three-second budget),
-and categorized Worker diagnostics. Aggregate summaries remain stored projections.
+performed. Sanitized storage-download 503 and categorized Worker diagnostics remain.
+The PR #191 correction removes the former live-list availability probe; all metadata
+capabilities now use advisory database projections. Actual downloads still verify
+live exact-version evidence.
 AWS production checks and exact-version semantics remain intact.
 
 ## Preservation, resources and acceptance
@@ -249,9 +325,8 @@ key/certificate lifecycle, finite local storage and deferred host restart.
 Private evidence: `.local-runtime/la20261207c3/`, sibling `-restore/`,
 `backup-transfers.jsonl` and the single backup directory. `regression-final.json`
 references both actual result files; failed attempt logs remain for provenance.
-Tracked diff: 11 existing files, 191 insertions / 76 deletions; new runtime/infra,
-two existing documentation destinations and four TS helper/test files are untracked
-until review: **61 new files** in total. `test/`, `prisma/`, lockfile and workflows have no changes. Final
+At the original handoff, the tracked diff was 11 existing files, 191 insertions / 76 deletions; new runtime/infra,
+two existing documentation destinations and four TS helper/test files were then untracked: **61 new files** in total. `test/`, `prisma/`, lockfile and workflows have no changes. Final
 complete path/line accounting includes untracked files and is retained privately.
 No commit, push, PR or cutover; stop after review-ready acceptance and approved cleanup.
 
@@ -327,32 +402,34 @@ last column combines value/recommendation to avoid duplicate descriptions.
 | `scripts/local-runtime/volume-guard.cjs`                                 | 26 / A        | Reject foreign/live/multiple database occupants                | CLI up/recover / setup                  | Retain preflight alongside lock                           |
 | `scripts/local-runtime/volume-guard.test.cjs`                            | 60 / B        | Unsafe occupants and safe adoption                             | test:local-runtime / regression-worker  | Retain database ownership coverage                        |
 | `scripts/local-runtime/worker.cjs`                                       | 82 / A        | Gate/restart existing Worker, IPC poll health                  | Compose worker                          | Retain restricted supervised lifecycle                    |
-| `src/application-documents/application-document-storage.service.spec.ts` | 235 / B       | Storage contracts and sanitized upstream failures              | Jest unit                               | Retain existing plus added 503 coverage                   |
-| `src/application-documents/document-availability.spec.ts`                | 57 / B        | Live-evidence concurrency/budget/error tests                   | Jest unit                               | Retain detailed availability regression                   |
+| `src/application-documents/application-document-storage.service.spec.ts` | 249 / B       | Exact-version/CLEAN and sanitized upstream failures            | Jest unit                               | Retain expanded security regression                       |
+| `test/document-capabilities.e2e-spec.ts`                                 | 213 / B       | Advisory capability consistency without storage calls          | Focused E2E                             | Retain real HTTP/DB regression                            |
 | `src/application-documents/worker/worker-diagnostic.spec.ts`             | 27 / B        | Sanitized categorized/rate-limited diagnostics                 | Jest unit                               | Retain log-safety regression                              |
 
 Removed files have **zero final lines**. Prior counts are recorded where known;
 removed-before-baseline overlay counts were not retained and are not invented.
 Indirect CLI, Docker copy/mount and Node/Jest callers were reviewed before removal.
 
-| Exact removed path                                   | Class / prior lines | Former responsibility / caller                 | Removal rationale                                                |
-| ---------------------------------------------------- | ------------------- | ---------------------------------------------- | ---------------------------------------------------------------- |
-| `scripts/local-runtime/validation/http-observe.cjs`  | C / 87              | Initial HTTP observation, manual               | Assertions now in baseline/dependency tests                      |
-| `scripts/local-runtime/validation/storage-probe.cjs` | C / 28              | One-off TLS diagnosis, manual                  | Host TLS and storage snapshot reproduce useful checks            |
-| `scripts/local-runtime/data-consistency-check.cjs`   | D / 77              | Fake-schema data probe, manual                 | Real canonical inspection plus actual integration supersedes it  |
-| `scripts/local-runtime/isolated-bootstrap.cjs`       | D / 2               | Forwarding wrapper, CLI documentation          | Direct actual Prisma validation entry point documented           |
-| `infra/local/validation.Dockerfile`                  | D / not retained    | Debug overlay, former build option             | Full root production/migrate targets are authoritative           |
-| `infra/local/validation.Dockerfile.dockerignore`     | D / not retained    | Overlay build exclusions                       | Obsolete with overlay removal; root exclusions remain            |
-| `infra/local/master.toml`                            | D / 7               | Attempted mini growth configuration, Compose   | Mini already grows one; actual slot exhaustion corrected instead |
-| `.local-runtime/lr20261207a1/validate-final.cjs`     | C / 85              | Hardcoded old-phase final commands, manual     | Versioned reusable drivers replace it; results retained          |
-| `.local-runtime/lr20261207a1/cleanup-approved.cjs`   | C / 49              | Completed exact approved cleanup, manual       | Commands/results/hash retained, cannot be reused safely          |
-| `.local-runtime/lh20261207b2/cleanup-approved.cjs`   | C / 70              | Completed exact approved cleanup, manual       | Commands/results/hash retained, cannot be reused safely          |
-| `.local-runtime/la20261207c3/cleanup-approved.cjs`   | C / 61              | Completed final exact approved removal, manual | Plan/results/hash retained; zero final lines                     |
-| `.local-runtime/la20261207c3/remove-approved.cjs`    | C / 18              | Completed two-container removal, manual        | Results/hash retained; no continuing caller                      |
+| Exact removed path                                        | Class / prior lines | Former responsibility / caller                    | Removal rationale                                                |
+| --------------------------------------------------------- | ------------------- | ------------------------------------------------- | ---------------------------------------------------------------- |
+| `src/application-documents/document-availability.ts`      | D / 29              | Live S3 capability probes, legacy request service | Removed for PR #191; no legitimate caller remains                |
+| `src/application-documents/document-availability.spec.ts` | D / 57              | Live-probe assertions, Jest                       | Replaced by canonical HTTP regression coverage                   |
+| `scripts/local-runtime/validation/http-observe.cjs`       | C / 87              | Initial HTTP observation, manual                  | Assertions now in baseline/dependency tests                      |
+| `scripts/local-runtime/validation/storage-probe.cjs`      | C / 28              | One-off TLS diagnosis, manual                     | Host TLS and storage snapshot reproduce useful checks            |
+| `scripts/local-runtime/data-consistency-check.cjs`        | D / 77              | Fake-schema data probe, manual                    | Real canonical inspection plus actual integration supersedes it  |
+| `scripts/local-runtime/isolated-bootstrap.cjs`            | D / 2               | Forwarding wrapper, CLI documentation             | Direct actual Prisma validation entry point documented           |
+| `infra/local/validation.Dockerfile`                       | D / not retained    | Debug overlay, former build option                | Full root production/migrate targets are authoritative           |
+| `infra/local/validation.Dockerfile.dockerignore`          | D / not retained    | Overlay build exclusions                          | Obsolete with overlay removal; root exclusions remain            |
+| `infra/local/master.toml`                                 | D / 7               | Attempted mini growth configuration, Compose      | Mini already grows one; actual slot exhaustion corrected instead |
+| `.local-runtime/lr20261207a1/validate-final.cjs`          | C / 85              | Hardcoded old-phase final commands, manual        | Versioned reusable drivers replace it; results retained          |
+| `.local-runtime/lr20261207a1/cleanup-approved.cjs`        | C / 49              | Completed exact approved cleanup, manual          | Commands/results/hash retained, cannot be reused safely          |
+| `.local-runtime/lh20261207b2/cleanup-approved.cjs`        | C / 70              | Completed exact approved cleanup, manual          | Commands/results/hash retained, cannot be reused safely          |
+| `.local-runtime/la20261207c3/cleanup-approved.cjs`        | C / 61              | Completed final exact approved removal, manual    | Plan/results/hash retained; zero final lines                     |
+| `.local-runtime/la20261207c3/remove-approved.cjs`         | C / 18              | Completed two-container removal, manual           | Results/hash retained; no continuing caller                      |
 
 No useful test was removed for file-count reduction. Retained standalone smoke and
 failure probes have distinct lower-level/configuration coverage. The request service
-is a reviewed cohesive 275-line projection; operational transfer helpers remain
+was a reviewed cohesive 275-line projection and is smaller after removing probes; operational transfer helpers remain
 focused despite approaching the 250-line review signal. No new dependency or
 migration was introduced to split modules. Guide/report line counts in the private
 audit are refreshed after final formatting; self-reporting counts do not affect runtime.

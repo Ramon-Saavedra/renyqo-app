@@ -37,7 +37,7 @@ async function published(id: string) {
 describe('Database-derived document capabilities over real authorized HTTP', () => {
   beforeAll(() => h.start(), 60000);
   afterEach(() => {
-    jest.mocked(storage().evidence).mockResolvedValue('CLEAN');
+    jest.spyOn(storage(), 'evidence').mockResolvedValue('CLEAN');
   });
   afterAll(() => h.stop());
 
@@ -59,12 +59,12 @@ describe('Database-derived document capabilities over real authorized HTTP', () 
       const requestId = String(replacement['id']);
       const fileId = String(body(await h.upload(id, requestId))['id']);
       await h.finalize(fileId);
-      const evidence = jest.mocked(storage().evidence).mockClear();
+      const evidence = jest.spyOn(storage(), 'evidence').mockClear();
       if (failure === 'unavailable')
         evidence.mockRejectedValue(new Error('Synthetic storage outage'));
       else evidence.mockImplementation(() => new Promise(() => {}));
-      const download = jest.mocked(storage().download).mockClear();
-      const put = jest.mocked(storage().put).mockClear();
+      const download = jest.spyOn(storage(), 'download').mockClear();
+      const put = jest.spyOn(storage(), 'put').mockClear();
 
       for (const [actor, side] of [
         [h.provider, 'provider'],
@@ -76,7 +76,9 @@ describe('Database-derived document capabilities over real authorized HTTP', () 
         );
         const canonical = rows(
           await actor.agent
-            .get(`${base}/verification-requirements?lifecycleState=ALL`)
+            .get(
+              `${base}/verification-requirements${side === 'provider' ? '?lifecycleState=ALL' : ''}`,
+            )
             .expect(200),
           'items',
         );
@@ -95,10 +97,12 @@ describe('Database-derived document capabilities over real authorized HTTP', () 
           const requirement = canonical.find((row) => row['id'] === req)!;
           const canReview = current && side === 'provider';
           expect(legacyFile).toMatchObject({ canDownload: true, canReview });
-          expect(object(requirement['evidence'])['canDownload']).toBe(true);
-          expect(object(requirement['capabilities'])['canReview']).toBe(
-            canReview,
-          );
+          if (current || side === 'provider') {
+            expect(object(requirement['evidence'])['canDownload']).toBe(true);
+            expect(object(requirement['capabilities'])['canReview']).toBe(
+              canReview,
+            );
+          } else expect(requirement).toBeUndefined();
           expect(history.find((row) => row['requestId'] === req)).toMatchObject(
             { canReview },
           );
@@ -151,7 +155,7 @@ describe('Database-derived document capabilities over real authorized HTTP', () 
     const id = application.id;
     const { requestId, fileId } = await published(id);
     const evidence = jest
-      .mocked(storage().evidence)
+      .spyOn(storage(), 'evidence')
       .mockClear()
       .mockRejectedValue(new Error('Synthetic storage outage'));
     const reviewed = body(

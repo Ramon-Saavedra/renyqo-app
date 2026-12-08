@@ -141,11 +141,15 @@ Dependency detection is periodic, not instantaneous.
 
 An already-running API remains running. Authorized document download verifies the
 exact version and scan evidence; upstream storage failures return sanitized 503.
-Detailed request/file projections advertise download/review only after live CLEAN
-evidence checks, outside database transactions, at most four concurrent probes
-with a three-second total budget. Aggregate application summaries retain stored
-workflow projections; they are not a live storage guarantee. Every actual content
-request still reauthorizes and verifies evidence. Unrelated listing functionality
+Document lists, command results, verification requirements, workspace and history
+use database-derived advisory capabilities, without S3 probes. `canDownload`
+reflects AVAILABLE state and applicable actor permissions; it does not guarantee
+current storage availability. `canReview` follows the existing policy for an
+authorized provider acknowledging a current, open, unreviewed AVAILABLE file in
+a mutable application. Storage outages do not change review-required counts or
+block this database acknowledgement. Every actual content request still
+reauthorizes and verifies the exact version, CLEAN evidence and metadata before
+serving bytes. Unrelated listing functionality
 remains usable during document service failures. PostgreSQL unavailability was
 observed as a sanitized 500; recovery needed no API restart.
 
