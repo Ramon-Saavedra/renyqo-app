@@ -4,14 +4,7 @@ const { randomBytes } = require('node:crypto');
 const dotenv = require('dotenv');
 const { execFileSync } = require('node:child_process');
 const root = path.resolve(__dirname, '../..');
-const writeEnv = (file, values) =>
-  fs.writeFileSync(
-    file,
-    Object.entries(values)
-      .map(([key, value]) => `${key}=${JSON.stringify(String(value))}`)
-      .join('\n') + '\n',
-    { mode: 0o600, flag: 'wx' },
-  );
+const { writeEnv } = require('./env-file.cjs');
 const random = () => randomBytes(24).toString('hex');
 
 function initialize(profile, isolated) {
@@ -131,7 +124,9 @@ function initialize(profile, isolated) {
     LOCAL_S3_ENDPOINT: `https://127.0.0.1:${isolated ? '4667' : '4567'}`,
     AWS_ENDPOINT_URL: `https://127.0.0.1:${isolated ? '4666' : '4566'}`,
     LOCAL_AWS_ENDPOINT: `https://127.0.0.1:${isolated ? '4666' : '4566'}`,
-    NODE_EXTRA_CA_CERTS: path.join(directory, 'certs', 'ca.crt'),
+    NODE_EXTRA_CA_CERTS: path
+      .join(directory, 'certs', 'ca.crt')
+      .replaceAll('\\', '/'),
   });
   writeEnv(path.join(directory, 'compose.env'), {
     LOCAL_PROJECT: project,

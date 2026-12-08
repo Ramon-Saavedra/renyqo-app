@@ -4,6 +4,7 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const dotenv = require('dotenv');
 const { root } = require('./initialize.cjs');
+const { writeEnv } = require('./env-file.cjs');
 const files = [
   'compose.env',
   'worker.env',
@@ -38,15 +39,6 @@ function hash(file) {
   }
 }
 const readEnv = (file) => dotenv.parse(fs.readFileSync(file));
-function writeEnv(file, env) {
-  fs.writeFileSync(
-    file,
-    Object.entries(env)
-      .map(([k, v]) => `${k}=${JSON.stringify(String(v))}`)
-      .join('\n') + '\n',
-    { mode: 0o600, flag: 'wx' },
-  );
-}
 function privateDirectory(directory) {
   fs.mkdirSync(directory, { mode: 0o700 });
   if (process.platform === 'win32') {

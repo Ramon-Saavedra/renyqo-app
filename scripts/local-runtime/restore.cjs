@@ -133,7 +133,9 @@ function restore(profile, source) {
     apiDatabase.hostname = 'db';
     apiDatabase.port = '5432';
     api.DATABASE_URL = apiDatabase.toString();
-    api.NODE_EXTRA_CA_CERTS = b.path.join(target, 'certs', 'ca.crt');
+    api.NODE_EXTRA_CA_CERTS = b.path
+      .join(target, 'certs', 'ca.crt')
+      .replaceAll('\\', '/');
     b.fs.unlinkSync(b.path.join(target, 'api.env'));
     b.writeEnv(b.path.join(target, 'api.env'), api);
     if (!b.fs.existsSync(b.path.join(target, 'migration.env'))) {
