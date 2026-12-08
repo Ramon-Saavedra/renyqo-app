@@ -53,6 +53,10 @@ RUN npm ci --omit=dev --omit=peer --omit=optional \
     && npm cache clean --force
 
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
+COPY --chown=nestjs:nodejs scripts/local-runtime/config.cjs \
+    scripts/local-runtime/provision.cjs scripts/local-runtime/database.cjs \
+    scripts/local-runtime/readiness.cjs scripts/local-runtime/ready-client.cjs \
+    scripts/local-runtime/worker.cjs ./scripts/local-runtime/
 
 USER nestjs
 

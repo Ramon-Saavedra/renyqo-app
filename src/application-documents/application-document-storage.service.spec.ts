@@ -217,4 +217,19 @@ describe('Private document storage', () => {
     await expect(storage.download(file)).rejects.toThrow('version mismatch');
     expect(source.destroyed).toBe(true);
   });
+  it.each(['NoSuchVersion', 'NoSuchKey', 'AccessDenied', 'ECONNREFUSED'])(
+    'returns sanitized HTTP 503 for dependency failure %s without changing the file',
+    async (name) => {
+      const before = JSON.stringify(file);
+      mockSend.mockRejectedValueOnce(
+        Object.assign(new Error('private upstream configuration'), { name }),
+      );
+      await expect(storage.download(file)).rejects.toMatchObject({
+        status: 503,
+        message: 'Document storage is temporarily unavailable',
+      });
+      expect(JSON.stringify(file)).toBe(before);
+      expect(mockSend).toHaveBeenCalledTimes(1);
+    },
+  );
 });

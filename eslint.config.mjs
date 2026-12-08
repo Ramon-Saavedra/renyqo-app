@@ -58,6 +58,7 @@ export default tseslint.config(
       'scripts/provision-failure.test.cjs',
       'scripts/backend-source-provenance.cjs',
       'scripts/backend-source-provenance.test.cjs',
+      'scripts/local-runtime/**/*.cjs',
     ],
     extends: [tseslint.configs.disableTypeChecked],
     rules: {

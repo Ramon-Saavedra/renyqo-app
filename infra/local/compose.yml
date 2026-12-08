@@ -1,0 +1,154 @@
+name: ${LOCAL_PROJECT:?Run local runtime init first}
+
+x-labels: &labels
+  io.renyqo.project: renyqo-app
+  io.renyqo.purpose: ${LOCAL_PURPOSE:-development}
+  io.renyqo.run: ${LOCAL_PROJECT}
+  io.renyqo.disposable: ${LOCAL_DISPOSABLE:-false}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${LOCAL_DB_USER}
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD}
+      POSTGRES_DB: ${LOCAL_DB_NAME}
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks: [runtime]
+    restart: unless-stopped
+    labels: *labels
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  moto:
+    image: motoserver/moto:5.1.18
+    entrypoint: ['moto_server']
+    command:
+      [
+        '-H',
+        '0.0.0.0',
+        '-p',
+        '443',
+        '-c',
+        '/certs/server.crt',
+        '-k',
+        '/certs/server.key',
+      ]
+    environment:
+      MOTO_ACCOUNT_ID: '123456789012'
+    ports:
+      - '127.0.0.1:${LOCAL_MOTO_PORT}:443'
+    volumes:
+      - ${LOCAL_DIRECTORY}/certs/ca.crt:/certs/ca.crt:ro
+      - ${LOCAL_DIRECTORY}/certs/server.crt:/certs/server.crt:ro
+      - ${LOCAL_DIRECTORY}/certs/server.key:/certs/server.key:ro
+    networks:
+      host-access: {}
+      runtime:
+        aliases:
+          - sqs.eu-central-1.amazonaws.com
+    restart: unless-stopped
+    labels: *labels
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import ssl,urllib.request; urllib.request.urlopen('https://localhost/moto-api/',context=ssl.create_default_context(cafile='/certs/ca.crt'),timeout=3)",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  storage:
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+    command:
+      - mini
+      - -dir=/data
+      - -volume.max=8
+      - -master.volumeSizeLimitMB=64
+      - -ip=storage
+      - -ip.bind=0.0.0.0
+      - -webdav=false
+      - -admin.ui=false
+      - -s3.port=0
+      - -s3.port.https=443
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+      - -s3.domainName=s3.eu-central-1.amazonaws.com
+      - -s3.cert.file=/certs/server.crt
+      - -s3.key.file=/certs/server.key
+      - -s3.config=/config/storage.json
+    env_file: ['${LOCAL_DIRECTORY}/storage.env']
+    volumes:
+      - documents:/data
+      - ${LOCAL_DIRECTORY}/storage.json:/config/storage.json:ro
+      - ${LOCAL_DIRECTORY}/certs/server.crt:/certs/server.crt:ro
+      - ${LOCAL_DIRECTORY}/certs/server.key:/certs/server.key:ro
+    ports: ['127.0.0.1:${LOCAL_STORAGE_PORT}:443']
+    networks:
+      host-access: {}
+      runtime:
+        aliases:
+          - s3.eu-central-1.amazonaws.com
+          - renyqo-local-documents.s3.eu-central-1.amazonaws.com
+    restart: unless-stopped
+    labels: *labels
+
+  readiness:
+    image: ${LOCAL_IMAGE}
+    command: ['node', 'scripts/local-runtime/readiness.cjs']
+    env_file: ['${LOCAL_DIRECTORY}/verifier.env']
+    volumes:
+      - ${LOCAL_DIRECTORY}/certs/ca.crt:/local-ca.crt:ro
+    networks: [runtime]
+    restart: unless-stopped
+    labels: *labels
+    depends_on:
+      db: { condition: service_healthy }
+      moto: { condition: service_healthy }
+      storage: { condition: service_started }
+    healthcheck:
+      test: ['CMD', 'node', 'scripts/local-runtime/ready-client.cjs']
+      interval: 5s
+      timeout: 4s
+      retries: 18
+
+  worker:
+    image: ${LOCAL_IMAGE}
+    command: ['node', 'scripts/local-runtime/worker.cjs']
+    env_file: ['${LOCAL_DIRECTORY}/worker.env']
+    volumes:
+      - ${LOCAL_DIRECTORY}/certs/ca.crt:/local-ca.crt:ro
+    networks: [runtime]
+    restart: unless-stopped
+    labels: *labels
+    depends_on:
+      readiness: { condition: service_healthy }
+    healthcheck:
+      start_period: 30s
+      test: ['CMD', 'node', 'scripts/local-runtime/ready-client.cjs', 'worker']
+      interval: 5s
+      timeout: 4s
+      retries: 6
+
+networks:
+  host-access:
+    labels: *labels
+  runtime:
+    internal: true
+    labels: *labels
+
+volumes:
+  documents:
+    external: true
+    name: ${LOCAL_STORAGE_VOLUME:?An explicitly selected durable object volume is required}
+  database:
+    external: true
+    name: ${LOCAL_DB_VOLUME:?An explicitly selected existing volume is required}
