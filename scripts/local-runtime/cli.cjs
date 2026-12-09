@@ -1,16 +1,17 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 const dotenv = require('dotenv');
 const { initialize, certificates, root } = require('./initialize.cjs');
 const { diagnostic } = require('./config.cjs');
 
-const [command, profile = 'development', flag] = process.argv.slice(2);
+const [command, profile = 'development', ...flags] = process.argv.slice(2);
+const flag = flags[0];
 if (!/^[a-z0-9][a-z0-9-]{0,48}$/.test(profile))
   throw new Error('Invalid runtime profile');
 const directory = path.join(root, '.local-runtime', profile);
 
-function main() {
+async function main() {
   if (command === 'init') return initialize(profile, flag === '--isolated');
   if (command === 'restore')
     return require('./restore.cjs').restore(profile, flag);
@@ -67,6 +68,13 @@ function main() {
       config.LOCAL_DB_VOLUME,
       flag === '--confirm-idle',
     );
+  if (command === 'api-unlock') {
+    const env = require('./api-launcher.cjs').apiEnvironment(directory, config);
+    return require('./startup-lock.cjs').unlock(
+      `native-api:${env.PORT}`,
+      flag === '--confirm-idle',
+    );
+  }
   if (['up', 'recover'].includes(command)) {
     return require('./startup-lock.cjs').withLock(
       config.LOCAL_DB_VOLUME,
@@ -110,57 +118,43 @@ function main() {
   if (command === 'api') {
     if (isolated)
       throw new Error('Native API launcher requires development profile');
-    compose(
-      'exec',
-      '-T',
-      'readiness',
-      'node',
-      'scripts/local-runtime/ready-client.cjs',
-    );
-    const env = dotenv.parse(fs.readFileSync(path.join(directory, 'api.env')));
-    require('reflect-metadata');
     try {
-      require('../../dist/config/env.validation').validateEnv(env);
+      compose(
+        'exec',
+        '-T',
+        'readiness',
+        'node',
+        'scripts/local-runtime/ready-client.cjs',
+      );
     } catch {
-      throw new Error('API_CONFIGURATION_INVALID');
+      throw new Error(
+        `Runtime unavailable. Run npm run local:runtime -- health ${profile}; if stopped, run npm run local:runtime -- up ${profile}.`,
+      );
     }
-    // Start from a clean environment and an isolated cwd so Nest cannot reload root .env.
-    const inherited = Object.fromEntries(
-      Object.entries(process.env).filter(([key]) =>
-        /^(PATH|SystemRoot|WINDIR|TEMP|TMP|HOME|USERPROFILE|COMSPEC)$/i.test(
-          key,
-        ),
-      ),
-    );
-    const result = spawnSync(
-      process.execPath,
-      [path.join(root, 'dist/main.js')],
-      {
-        env: { ...inherited, ...env },
-        cwd: directory,
-        stdio: 'inherit',
-        windowsHide: true,
-      },
-    );
-    process.exitCode = result.status ?? 1;
-    return;
+    return require('./api-launcher.cjs').launchApi({
+      root,
+      directory,
+      config,
+      profile,
+      watch: flags.includes('--watch'),
+      debug: flags.includes('--debug'),
+    });
   }
   throw new Error(
-    'Use init, certificates, build, up, health, recover, api, stop, backup, restore or unlock',
+    'Use init, certificates, build, up, health, recover, api, stop, backup, restore, unlock or api-unlock',
   );
 }
-try {
-  main();
-} catch (error) {
+void main().catch((error) => {
   const operational =
     /^(RUNTIME_STARTUP_LOCKED|CONFIRM_NO_ORPHAN_STARTUP_REQUIRED|INCOMPLETE_LOCK_REQUIRES_MANUAL_REVIEW|INVALID_LOCK_OWNER|LOCK_OWNER_STILL_RUNNING|BACKUP_[A-Z_]+|RESTORE_DESTINATION_EXISTS|EXPLICIT_ABSOLUTE_BACKUP_PATH_REQUIRED)$/;
   // Docker's own diagnostics are already visible; never dump its environment or command arguments.
   console.error(
     error.status !== undefined
       ? 'Local runtime command failed; inspect the diagnostic above.'
-      : operational.test(error.message)
+      : operational.test(error.message) ||
+          error.message.startsWith('Runtime unavailable.')
         ? error.message
         : diagnostic(error),
   );
   process.exitCode = 1;
-}
+});

@@ -104,11 +104,19 @@ Generate the Prisma client:
 npx prisma generate
 ```
 
-Start the API:
+Initialize the permanent development runtime as described in
+[Local runtime](docs/local-runtime.md), then start the API with automatic
+compilation and reload:
 
 ```bash
 npm run start:dev
 ```
+
+This command uses `.local-runtime/development/api.env`, including the permanent
+storage endpoint and startup CA. It does not load the repository root `.env`.
+Ctrl+C stops the watcher and API; run the frontend separately.
+For debugging with the same profile and automatic reload, use
+`npm run start:debug` and attach to `127.0.0.1:9229`.
 
 ## Environment
 
@@ -118,20 +126,20 @@ Copy `.env.example` to `.env` and set the values for this machine. Names, requir
 
 The `test/tsconfig.json` configuration extends the shared test configuration so editors resolve Jest globals in E2E files. Production compilation keeps Jest types excluded. Run `npm run typecheck` to validate production, test and evaluation configurations.
 
-| Script                                | Purpose                       |
-| ------------------------------------- | ----------------------------- |
-| `npm run start:dev`                   | Start in watch mode           |
-| `npm run build`                       | Compile to `dist/`            |
-| `npm run lint`                        | Run ESLint                    |
-| `npm run format`                      | Format source files           |
-| `npm run format:check`                | Check source formatting       |
-| `npm run typecheck`                   | TypeScript check without emit |
-| `npm run test`                        | Run unit tests                |
-| `npm run test:e2e`                    | Run end-to-end tests          |
-| `npm run test:e2e:listing-assistance` | Run Listing AI HTTP tests     |
-| `npm run test:cov`                    | Run tests with coverage       |
-| `npm run eval:listing-assistance`     | Run live Listing AI evals     |
-| `npm run audit:prod`                  | Audit production dependencies |
+| Script                                | Purpose                                  |
+| ------------------------------------- | ---------------------------------------- |
+| `npm run start:dev`                   | Watch API with permanent runtime profile |
+| `npm run build`                       | Compile to `dist/`                       |
+| `npm run lint`                        | Run ESLint                               |
+| `npm run format`                      | Format source files                      |
+| `npm run format:check`                | Check source formatting                  |
+| `npm run typecheck`                   | TypeScript check without emit            |
+| `npm run test`                        | Run unit tests                           |
+| `npm run test:e2e`                    | Run end-to-end tests                     |
+| `npm run test:e2e:listing-assistance` | Run Listing AI HTTP tests                |
+| `npm run test:cov`                    | Run tests with coverage                  |
+| `npm run eval:listing-assistance`     | Run live Listing AI evals                |
+| `npm run audit:prod`                  | Audit production dependencies            |
 
 ## Testing
 
