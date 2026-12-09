@@ -111,12 +111,61 @@ CLI processes under the same OS user; other users, machines, direct Docker comma
 or an administrator deleting lock files are outside its protection. PostgreSQL's
 own directory lock is additional defense, not permission to start two servers.
 
-The native API runs in the foreground on its configured port, normally 3000;
-Ctrl+C stops it. The launcher checks readiness and application settings, uses an
-isolated working directory, and passes only API credentials. Rebuild compiled
-source and relaunch after backend changes. Plain repository `start:dev` can reload
-the administrator-bearing root `.env`; use the supported launcher. The frontend
-keeps its existing API URL. No frontend or development API was changed by validation.
+For daily development, run `npm run start:dev`. This uses the same native API
+launcher as `npm run local:runtime -- api development`, with TypeScript watch
+compilation and automatic reload after a successful compilation. Compiler errors
+leave the last successful API running until corrected. The non-watch `api`
+command still requires `npm run build` after source changes.
+
+`npm run start:debug` uses the same profile and watch launcher, with Node's
+inspector bound to `127.0.0.1:9229`. Attach your debugger to that port; automatic
+reload replaces the API process, so enable debugger reconnection. Source maps
+remain enabled. An occupied inspector port is rejected before startup.
+
+Watch mode retains the configured TypeScript options and Nest plugin/path
+transforms, and copies Nest's configured SQL assets into each successful build.
+It uses incremental compilation in memory and publishes complete private output
+snapshots under the profile, rather than overwriting `dist` while the API runs.
+The initial snapshot is emitted in full even if `dist` has an incremental cache.
+Old/deleted source output cannot enter a fresh snapshot. Diagnostics, skipped or
+empty emission, and incomplete asset/output publication cannot trigger reload.
+Only the latest successfully published build is selected after the prior API
+exits. Superseded snapshots are removed after reload; graceful shutdown removes
+that launcher's snapshots. An abrupt termination can retain its private build
+directory for inspection; it is never reused as a successful build.
+
+Both commands use the existing `.local-runtime/development/api.env`, an isolated
+working directory, and only API credentials. Root `.env` and ambient AWS, database
+and Node options cannot override that profile. `NODE_EXTRA_CA_CERTS` is supplied
+before the API Node process starts; loading it later through application dotenv
+does not update TLS trust. S3 uses the profile's HTTPS SeaweedFS endpoint (normally
+127.0.0.1:4567), not Moto's port 4566. Never regenerate the profile or its key to
+repair a startup failure. Profile edits require a launcher restart.
+
+Before compilation/startup the launcher checks readiness, the native host's strict
+TLS/S3 access, bucket versioning and the restricted physical database login. If
+infrastructure is unavailable, inspect `npm run local:runtime -- health development`
+and start stopped services with `npm run local:runtime -- up development`.
+The frontend keeps its existing API URL and runs separately.
+
+The launcher runs in the foreground. Ctrl+C closes the compiler, waits for Nest's
+graceful API shutdown, and releases its exclusive per-port lock. Reload waits for
+the previous API to exit before starting another. An API child also shuts down
+if its supervisor disconnects. A shutdown exceeding 15 seconds reports a warning
+and sends `SIGKILL` to only that launcher's API child (forced termination on both
+Windows and Linux). The launcher waits up to five more seconds for confirmed
+process exit before allowing a replacement or releasing the lock. A failed kill
+or unconfirmed exit retains the lock and build files, reports an error, and allows
+Ctrl+C to be retried after inspecting the owned process and permissions. Never
+unlock while an API or launcher remains alive. An occupied port or another
+launcher is rejected rather than stopping it. Locks coordinate checkouts under
+the same OS user; the listening-port check also detects other launchers.
+
+After abrupt launcher termination, verify that no API/compiler process remains,
+then run `npm run local:runtime -- api-unlock development --confirm-idle` before
+retrying. This reuses the startup lock's fail-closed owner/PID checks and refuses
+a live owner; incomplete locks require manual inspection. Do not delete locks
+based on age. Starting a second command during compilation or reload is refused.
 
 ## Daily operation and dependency failures
 
