@@ -152,7 +152,12 @@ The launcher runs in the foreground. Ctrl+C closes the compiler, waits for Nest'
 graceful API shutdown, and releases its exclusive per-port lock. Reload waits for
 the previous API to exit before starting another. An API child also shuts down
 if its supervisor disconnects. A shutdown exceeding 15 seconds reports a warning
-and terminates only that launcher's API child. An occupied port or another
+and sends `SIGKILL` to only that launcher's API child (forced termination on both
+Windows and Linux). The launcher waits up to five more seconds for confirmed
+process exit before allowing a replacement or releasing the lock. A failed kill
+or unconfirmed exit retains the lock and build files, reports an error, and allows
+Ctrl+C to be retried after inspecting the owned process and permissions. Never
+unlock while an API or launcher remains alive. An occupied port or another
 launcher is rejected rather than stopping it. Locks coordinate checkouts under
 the same OS user; the listening-port check also detects other launchers.
 

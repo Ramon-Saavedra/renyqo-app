@@ -3,7 +3,6 @@ const path = require('node:path');
 const net = require('node:net');
 const { X509Certificate } = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
-const { once } = require('node:events');
 const dotenv = require('dotenv');
 const { acquire } = require('./startup-lock.cjs');
 
@@ -59,21 +58,50 @@ function assertPortAvailable(port) {
   });
 }
 
-async function stopChild(child, timeout = 15000) {
+async function stopChild(child, timeout = 15000, confirmationTimeout = 5000) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
-  const exited = once(child, 'exit');
-  const timer = setTimeout(() => {
-    console.error(
-      'API shutdown exceeded 15 seconds; terminating the owned API child.',
-    );
-    child.kill();
-  }, timeout);
-  try {
-    if (child.connected) child.send('shutdown', () => {});
-    await exited;
-  } finally {
-    clearTimeout(timer);
-  }
+  return new Promise((resolve, reject) => {
+    let graceTimer, confirmationTimer;
+    const finished = () => child.exitCode !== null || child.signalCode !== null;
+    const cleanup = () => {
+      clearTimeout(graceTimer);
+      clearTimeout(confirmationTimer);
+      child.removeListener('exit', onExit);
+      child.removeListener('error', onError);
+    };
+    const onExit = () => {
+      cleanup();
+      resolve();
+    };
+    // A failed send/kill is not proof of process death. Keep waiting for exit,
+    // bounded by the deadlines, rather than releasing ownership on 'error'.
+    const onError = () => {};
+    child.on('exit', onExit);
+    child.on('error', onError);
+    graceTimer = setTimeout(() => {
+      if (finished()) return onExit();
+      console.error(
+        `API shutdown exceeded ${timeout} ms; force-terminating the owned API child.`,
+      );
+      confirmationTimer = setTimeout(() => {
+        if (finished()) return onExit();
+        cleanup();
+        reject(new Error('API_TERMINATION_UNCONFIRMED'));
+      }, confirmationTimeout);
+      // SIGKILL cannot be caught on POSIX and also force-terminates on Windows.
+      // Use this ChildProcess handle only, never a process group/tree or PID list.
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        /* Await exit or fail closed. */
+      }
+    }, timeout);
+    try {
+      if (child.connected) child.send('shutdown', () => {});
+    } catch {
+      /* The same bounded termination path handles a failed IPC send. */
+    }
+  });
 }
 
 function createReloadController({
@@ -135,6 +163,7 @@ async function launchApi({ root, directory, config, profile, watch, debug }) {
         'Debug port 127.0.0.1:9229 is occupied. Stop the existing debugger before starting another.',
       API_CONFIGURATION_INVALID:
         'Invalid API profile. Check api.env, the CA and storage endpoint; do not regenerate keys or use root .env.',
+      API_TERMINATION_UNCONFIRMED: `API termination could not be confirmed (owned pid ${child?.pid}). The exclusive lock is retained. Inspect the process/permissions and retry Ctrl+C; do not unlock while an API or launcher remains.`,
     };
     console.error(
       help[error.message] ||
@@ -148,14 +177,21 @@ async function launchApi({ root, directory, config, profile, watch, debug }) {
     if (stopping) return;
     stopping = true;
     watcher?.close();
-    if (reload) await reload.close();
-    else await stopChild(child);
-    compiler?.close();
-    release?.();
-    release = undefined;
-    process.removeListener('SIGINT', shutdown);
-    process.removeListener('SIGTERM', shutdown);
-    process.removeListener('SIGHUP', shutdown);
+    try {
+      if (reload) await reload.close();
+      else await stopChild(child);
+      compiler?.close();
+      release?.();
+      release = undefined;
+      process.removeListener('SIGINT', shutdown);
+      process.removeListener('SIGTERM', shutdown);
+      process.removeListener('SIGHUP', shutdown);
+    } catch (error) {
+      // Retain both ownership and the running API's files if exit is unconfirmed.
+      // Keep the signal handlers so the operator can retry after fixing the cause.
+      report(error);
+      stopping = false;
+    }
   };
   const start = (entry) => {
     const args = ['--enable-source-maps'];
