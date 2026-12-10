@@ -37,7 +37,7 @@ function composeArgs() {
     '-f',
     path.join(p, 'runtime.yml'),
     '-f',
-    path.join(p, 'compose.yml'),
+    state.activeOverlay || path.join(p, 'compose.yml'),
   ];
 }
 async function docker(args, name = 'operations', cleanup = false) {
@@ -70,21 +70,31 @@ async function validateConfiguration() {
     )
   )
     throw new Error('COMPOSE_ISOLATION_REFUSED');
-  for (const service of [
-    'api',
-    'worker',
-    'readiness',
-    'frontend',
-    'gateway',
-    'runner',
-  ]) {
-    if (config.services[service].environment?.MIGRATION_DATABASE_URL)
+  for (const [service, definition] of Object.entries(config.services)) {
+    if (
+      !/^migration$|^fixture(?:-r[0-9]+)?$/.test(service) &&
+      definition.environment?.MIGRATION_DATABASE_URL
+    )
       throw new Error('RUNTIME_ADMIN_CREDENTIAL_REFUSED');
   }
 }
 async function checkpoint(name) {
   const data = await inventory(state.project);
   assertOwned(data, state.project, state.directory);
+  const previous = path.join(
+    state.directory,
+    'evidence',
+    `resources-${name}.json`,
+  );
+  if (fs.existsSync(previous))
+    fs.copyFileSync(
+      previous,
+      path.join(
+        state.directory,
+        'evidence',
+        `resources-${name}-${Date.now()}.json`,
+      ),
+    );
   fs.writeFileSync(
     path.join(state.directory, 'evidence', `resources-${name}.json`),
     JSON.stringify(data, null, 2),
@@ -118,7 +128,16 @@ async function stop() {
       }
     });
   }
-  const report = assessShutdown(before, data, Date.now() - began, events);
+  const report =
+    state.suite === 'rental'
+      ? require('./rental-shutdown.cjs').assessRentalShutdown(
+          state,
+          before,
+          data,
+          Date.now() - began,
+          events,
+        )
+      : assessShutdown(before, data, Date.now() - began, events);
   const output = JSON.stringify(report, null, 2);
   fs.writeFileSync(
     path.join(state.directory, 'evidence', `shutdown-${Date.now()}.json`),
@@ -128,9 +147,10 @@ async function stop() {
     path.join(state.directory, 'evidence/shutdown-latest.json'),
     output,
   );
-  state.shutdownVerified = report.passed;
+  state.shutdownVerified =
+    state.suite === 'rental' ? report.currentAttemptVerified : report.passed;
   save();
-  if (!report.passed) throw new Error('SHUTDOWN_NOT_GRACEFUL');
+  if (!state.shutdownVerified) throw new Error('SHUTDOWN_NOT_GRACEFUL');
 }
 function requestCancellation() {
   if (state) {
@@ -151,9 +171,14 @@ if (options['control-stdin']) {
 async function phase(name, fn) {
   const start = Date.now();
   console.log(`Cross-Stack: ${name}`);
-  await fn();
-  state.phases.push({ name, durationMs: Date.now() - start });
-  save();
+  let passed = false;
+  try {
+    await fn();
+    passed = true;
+  } finally {
+    state.phases.push({ name, durationMs: Date.now() - start, passed });
+    save();
+  }
 }
 async function start() {
   await phase('dependencies', () =>
@@ -192,8 +217,8 @@ async function start() {
         '--no-recreate',
         '--abort-on-container-exit',
         '--exit-code-from',
-        'fixture',
-        'fixture',
+        state.jobs?.fixture || 'fixture',
+        state.jobs?.fixture || 'fixture',
       ],
       'fixture',
     ),
@@ -227,6 +252,19 @@ async function start() {
       ['stats', '--no-stream', '--format', '{{json .}}', ...ids],
       'metrics',
     );
+    const previous = path.join(
+      state.directory,
+      'evidence/resource-sample.json',
+    );
+    if (fs.existsSync(previous))
+      fs.copyFileSync(
+        previous,
+        path.join(
+          state.directory,
+          'evidence',
+          `resource-sample-${Date.now()}.json`,
+        ),
+      );
     fs.writeFileSync(
       path.join(state.directory, 'evidence/resource-sample.json'),
       JSON.stringify(
@@ -261,17 +299,19 @@ async function browser() {
     }),
   );
   await phase('browser', () =>
-    compose(
-      [
-        'up',
-        '--no-recreate',
-        '--abort-on-container-exit',
-        '--exit-code-from',
-        'runner',
-        'runner',
-      ],
-      'browser',
-    ),
+    state.suite === 'rental'
+      ? require('./rental-runner.cjs').rentalRunner(state, compose, docker)
+      : compose(
+          [
+            'up',
+            '--no-recreate',
+            '--abort-on-container-exit',
+            '--exit-code-from',
+            state.jobs?.runner || 'runner',
+            state.jobs?.runner || 'runner',
+          ],
+          'browser',
+        ),
   );
   const report = JSON.parse(
     fs.readFileSync(path.join(state.directory, 'evidence/acceptance.json')),
@@ -283,9 +323,14 @@ async function browser() {
 }
 async function main() {
   if (
-    !['run', 'resume', 'stop', 'cancel-probe', 'gateway-probe'].includes(
-      action,
-    ) ||
+    ![
+      'run',
+      'resume',
+      'revise',
+      'stop',
+      'cancel-probe',
+      'gateway-probe',
+    ].includes(action) ||
     !options.id
   )
     throw new Error(
@@ -315,6 +360,7 @@ async function main() {
       options['backend-sha'],
       options['frontend-sha'],
       path.resolve(options['frontend-repo']),
+      options.suite,
     );
     fs.writeFileSync(
       path.join(state.directory, 'evidence/baseline.json'),
@@ -465,6 +511,67 @@ async function main() {
     state.shutdownVerified = false;
   }
   save();
+  if (action === 'revise') {
+    const revision = require('./revise.cjs').revise(
+      state,
+      await checkpoint('before-revision'),
+    );
+    save();
+    await validateConfiguration();
+    await docker(
+      [
+        'build',
+        '--label',
+        `io.renyqo.run=${state.project}`,
+        '--label',
+        'io.renyqo.project=renyqo-app',
+        '--label',
+        'io.renyqo.purpose=cross-stack',
+        '--label',
+        'io.renyqo.disposable=true',
+        '-t',
+        revision.runnerImage,
+        path.join(revision.directory, 'suite'),
+      ],
+      'runner-revision-build',
+    );
+    await phase('revision-linux-guard-tests', async () => {
+      const helper = await docker([
+        'create',
+        '--name',
+        `${state.project}-checks-r${revision.revision}`,
+        '--label',
+        `io.renyqo.run=${state.project}`,
+        '--label',
+        'io.renyqo.project=renyqo-app',
+        '--label',
+        'io.renyqo.purpose=cross-stack',
+        '--label',
+        'io.renyqo.disposable=true',
+        '--network',
+        'none',
+        '--mount',
+        `type=bind,source=${revision.directory}/verification,target=/verification,readonly`,
+        `${state.project}:backend`,
+        'node',
+        '--test',
+        ...[
+          'resources',
+          'manifest',
+          'shutdown',
+          'gateway',
+          'rental-shutdown',
+          'coverage',
+          'rental-event-evidence',
+        ].map((name) => `/verification/scripts/cross-stack/${name}.test.cjs`),
+      ]);
+      await docker(
+        ['start', '-a', helper.output.trim()],
+        'revision-linux-tests',
+      );
+    });
+    // Versioned jobs preserve old containers and their immutable inputs.
+  }
   if (action === 'stop') return stop();
   if (action === 'gateway-probe') {
     await start();

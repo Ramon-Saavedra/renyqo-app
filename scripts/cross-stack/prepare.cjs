@@ -44,7 +44,15 @@ function treeHash(directory) {
   walk(directory);
   return hash.digest('hex');
 }
-function prepare(id, backend, frontend, frontendRepo) {
+function prepare(
+  id,
+  backend,
+  frontend,
+  frontendRepo,
+  suite = 'infrastructure',
+) {
+  if (!['infrastructure', 'rental'].includes(suite))
+    throw new Error('INVALID_SUITE');
   if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(id)) throw new Error('INVALID_RUN_ID');
   const directory = path.join(root, '.tmp/cross-stack', id);
   fs.mkdirSync(directory, { recursive: false });
@@ -117,6 +125,12 @@ function prepare(id, backend, frontend, frontendRepo) {
   const admin = `postgresql://renyqo:${adminPassword}@db:5432/renyqo_e2e`;
   const api = `postgresql://renyqo_api:${random()}@db:5432/renyqo_e2e`;
   const worker = `postgresql://renyqo_documents:${random()}@db:5432/renyqo_e2e`;
+  const observer = `postgresql://cross_stack_observer:${random()}@db:5432/renyqo_e2e`;
+  writeEnv(path.join(privateDir, 'observer.env'), {
+    OBSERVER_DATABASE_URL: observer,
+    CROSS_RUN: project,
+    CROSS_SUITE: suite,
+  });
   const aws = {
     LOCAL_RUNTIME: 'renyqo-moto',
     LOCAL_AWS_ENDPOINT: 'https://moto',
@@ -169,6 +183,9 @@ function prepare(id, backend, frontend, frontendRepo) {
     MIGRATION_DATABASE_URL: admin,
     APPLICATION_DATABASE_URL: api,
     DOCUMENT_WORKER_DATABASE_URL: worker,
+    OBSERVER_DATABASE_URL: observer,
+    CROSS_RUN: project,
+    CROSS_SUITE: suite,
   });
   writeEnv(path.join(privateDir, 'compose.env'), {
     LOCAL_PROJECT: project,
@@ -185,10 +202,13 @@ function prepare(id, backend, frontend, frontendRepo) {
     LOCAL_MOTO_PORT: 4666,
     LOCAL_STORAGE_PORT: 4667,
     CROSS_CHECKS: posix(path.join(privateDir, 'checks')),
+    CROSS_FIXTURE: posix(path.join(privateDir, 'fixture')),
+    CROSS_BROWSER: posix(path.join(privateDir, 'browser')),
     CROSS_GATEWAY: posix(path.join(privateDir, 'gateway.cjs')),
     CROSS_EVIDENCE: posix(evidence),
     CROSS_FRONTEND_IMAGE: `${project}:frontend`,
     CROSS_RUNNER_IMAGE: `${project}:runner`,
+    CROSS_SUITE: suite,
   });
   const manifest = {
     id,
@@ -196,6 +216,7 @@ function prepare(id, backend, frontend, frontendRepo) {
     directory,
     backend,
     frontend,
+    suite,
     infrastructureHash: treeHash(path.join(directory, 'verification')),
     configurationHash: createHash('sha256')
       .update(
