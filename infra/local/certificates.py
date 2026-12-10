@@ -32,6 +32,12 @@ ca = (x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name)
 key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 names = ['localhost', 'moto', 'storage', 'sqs.eu-central-1.amazonaws.com',
          's3.eu-central-1.amazonaws.com', 'renyqo-local-documents.s3.eu-central-1.amazonaws.com']
+for index, argument in enumerate(sys.argv[1:], 1):
+    if argument == '--dns-name':
+        name = sys.argv[index + 1]
+        if not name or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789.-' for c in name):
+            raise SystemExit('Invalid additional certificate DNS name')
+        names.append(name)
 leaf = (x509.CertificateBuilder()
         .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Renyqo local emulator')]))
         .issuer_name(ca_name).public_key(key.public_key()).serial_number(x509.random_serial_number())

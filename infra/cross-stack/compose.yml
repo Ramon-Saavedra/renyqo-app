@@ -1,0 +1,90 @@
+# Overlay the existing runtime; never use its host override or development profile.
+services:
+  db:
+    image: postgres:16-alpine@sha256:97ff59a4e30e08d1c11bdcd9455e7832368c0572b576c9092cde2df4ae5552a3
+    restart: 'no'
+  moto:
+    image: motoserver/moto:5.1.18@sha256:c99ea4ab0881e1d95af5601c2cd42ef4dac15eefdf6597532c59d9631068818a
+    ports: !reset []
+    networks: !override
+      runtime:
+        aliases: [sqs.eu-central-1.amazonaws.com]
+    restart: 'no'
+  storage:
+    ports: !reset []
+    networks: !override
+      runtime:
+        aliases:
+          [
+            s3.eu-central-1.amazonaws.com,
+            renyqo-local-documents.s3.eu-central-1.amazonaws.com,
+          ]
+    restart: 'no'
+  readiness:
+    command: ['node', '/checks/readiness.cjs']
+    volumes:
+      - ${CROSS_CHECKS}:/checks:ro
+    restart: 'no'
+  worker:
+    restart: 'no'
+  migration:
+    image: ${LOCAL_MIGRATION_IMAGE}
+    env_file: ['${LOCAL_DIRECTORY}/migration.env']
+    command: ['node', '/checks/migrate.cjs']
+    volumes:
+      - ${CROSS_CHECKS}:/checks:ro
+    networks: [runtime]
+    labels: &labels
+      io.renyqo.project: renyqo-app
+      io.renyqo.purpose: cross-stack
+      io.renyqo.run: ${LOCAL_PROJECT}
+      io.renyqo.disposable: 'true'
+  fixture:
+    image: ${LOCAL_IMAGE}
+    user: '0:0'
+    env_file: ['${LOCAL_DIRECTORY}/migration.env']
+    command: ['node', '/checks/fixture.cjs']
+    volumes:
+      ['${CROSS_CHECKS}:/checks:ro', '${LOCAL_DIRECTORY}/fixture:/fixture']
+    networks: [runtime]
+    labels: *labels
+  api:
+    image: ${LOCAL_IMAGE}
+    env_file: ['${LOCAL_DIRECTORY}/api.env']
+    volumes: ['${LOCAL_DIRECTORY}/certs/ca.crt:/local-ca.crt:ro']
+    networks: [runtime]
+    labels: *labels
+  frontend:
+    image: ${CROSS_FRONTEND_IMAGE}
+    environment:
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
+    volumes: ['${LOCAL_DIRECTORY}/certs/ca.crt:/certs/ca.crt:ro']
+    networks: [runtime]
+    labels: *labels
+  gateway:
+    init: true
+    image: ${LOCAL_IMAGE}
+    user: '1000:1000'
+    command: ['node', '/gateway.cjs']
+    volumes:
+      - ${CROSS_GATEWAY}:/gateway.cjs:ro
+      - ${LOCAL_DIRECTORY}/certs/server.crt:/certs/server.crt:ro
+      - ${LOCAL_DIRECTORY}/certs/server.key:/certs/server.key:ro
+    networks:
+      runtime:
+        aliases: [cross-stack.test]
+    labels: *labels
+  runner:
+    image: ${CROSS_RUNNER_IMAGE}
+    init: true
+    shm_size: 1gb
+    volumes:
+      - ${LOCAL_DIRECTORY}/certs/ca.crt:/certs/ca.crt:ro
+      - ${LOCAL_DIRECTORY}/fixture:/fixture:ro
+      - ${LOCAL_DIRECTORY}/browser:/private
+      - ${CROSS_EVIDENCE}:/evidence
+    networks: [runtime]
+    labels: *labels
+networks:
+  host-access:
+    internal: true
