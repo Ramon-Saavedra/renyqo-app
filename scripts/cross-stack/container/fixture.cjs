@@ -17,7 +17,7 @@ async function main() {
   try {
     if (fs.existsSync('/fixture/account.json')) {
       if (
-        process.env.CROSS_SUITE === 'rental' &&
+        process.env.CROSS_SUITE !== 'infrastructure' &&
         !fs.existsSync('/fixture/actors.json')
       )
         await require('./rental-fixtures.cjs').provision(prisma, pool, deps);
@@ -50,7 +50,7 @@ async function main() {
       JSON.stringify({ email, password }),
       { mode: 0o600, flag: 'wx' },
     );
-    if (process.env.CROSS_SUITE === 'rental')
+    if (process.env.CROSS_SUITE !== 'infrastructure')
       await require('./rental-fixtures.cjs').provision(prisma, pool, deps);
     console.log('SYNTHETIC_ACCOUNT_PROVISIONED');
   } finally {

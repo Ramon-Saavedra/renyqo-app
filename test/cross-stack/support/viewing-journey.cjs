@@ -112,4 +112,4 @@ async function representativeViewings(j) {
     ],
   };
 }
-module.exports = { representativeViewings, localFields };
+module.exports = { representativeViewings, localFields, propose, accept };

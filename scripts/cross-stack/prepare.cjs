@@ -51,8 +51,7 @@ function prepare(
   frontendRepo,
   suite = 'infrastructure',
 ) {
-  if (!['infrastructure', 'rental'].includes(suite))
-    throw new Error('INVALID_SUITE');
+  require('../../test/cross-stack/suites.cjs').suite(suite);
   if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(id)) throw new Error('INVALID_RUN_ID');
   const directory = path.join(root, '.tmp/cross-stack', id);
   fs.mkdirSync(directory, { recursive: false });
@@ -74,6 +73,10 @@ function prepare(
     path.join(root, 'scripts/cross-stack/container'),
     path.join(privateDir, 'checks'),
     { recursive: true },
+  );
+  fs.copyFileSync(
+    path.join(root, 'test/cross-stack/suites.cjs'),
+    path.join(privateDir, 'checks/suites.cjs'),
   );
   for (const file of [
     'gateway.cjs',

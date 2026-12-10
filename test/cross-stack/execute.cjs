@@ -43,7 +43,8 @@ function main() {
         ...(listOnly ? ['--list'] : []),
       ],
       {
-        timeout: process.env.CROSS_SUITE === 'rental' ? 900000 : 240000,
+        timeout: require('./suites.cjs').suite(process.env.CROSS_SUITE)
+          .timeoutMs,
         maxBuffer: 2 * 1024 * 1024,
         stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, ...(listOnly ? { CROSS_LIST_ONLY: '1' } : {}) },
@@ -82,8 +83,11 @@ function main() {
   manifest.playwright = require('@playwright/test/package.json').version;
   manifest.completedAt = new Date().toISOString();
   manifest.suite = process.env.CROSS_SUITE || 'infrastructure';
-  if (manifest.suite === 'rental') {
-    manifest.coverage = require('./coverage.cjs').coverage(discovered);
+  if (manifest.suite !== 'infrastructure') {
+    manifest.coverage = require('./coverage.cjs').coverage(
+      discovered,
+      manifest.suite,
+    );
     manifest.passed = manifest.passed && manifest.coverage.passed;
     manifest.databaseCorroborationRequired = true;
   }

@@ -1,12 +1,6 @@
 // Isolated prerequisites only: business journeys are deliberately not seeded.
 const { randomUUID, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
-const scenarios = [
-  'lifecycle',
-  'authorization',
-  'same-candidate',
-  'different-candidates',
-];
 async function provision(prisma, pool, deps) {
   const load = (name) => deps(`./dist/provider-workspaces/${name}`);
   const { WorkspaceEstablishment } = load('workspace-establishment');
@@ -30,7 +24,8 @@ async function provision(prisma, pool, deps) {
   const manifest = { run: process.env.CROSS_RUN, scenarios: {} };
   if (!/^renyqo-cross-[a-z0-9-]+$/.test(manifest.run))
     throw new Error('FIXTURE_RUN_REFUSED');
-  for (const scenario of scenarios) {
+  for (const scenario of require('./suites.cjs').suite(process.env.CROSS_SUITE)
+    .scenarios) {
     const actors = {};
     const password = randomBytes(24).toString('hex');
     const passwordHash = await bcrypt.hash(password, 12);
@@ -97,6 +92,8 @@ async function provision(prisma, pool, deps) {
     }
     manifest.scenarios[scenario] = actors;
   }
+  if (process.env.CROSS_SUITE.startsWith('phase3a'))
+    await require('./fixtures/phase3a.cjs').provision(prisma, deps, manifest);
   // This identity exists only in this disposable database. BYPASSRLS permits
   // observations across the synthetic workspaces; table ACLs grant SELECT only.
   const observer = new URL(process.env.OBSERVER_DATABASE_URL);
@@ -144,6 +141,10 @@ async function provision(prisma, pool, deps) {
       'GRANT SELECT ON cross_stack.run_identity TO cross_stack_observer',
     );
   }
+  if (process.env.CROSS_SUITE.startsWith('phase3a'))
+    await pool.query(
+      'GRANT SELECT ON listing_events, application_viewing_outcomes, application_viewing_interests, application_no_show_consequences, viewing_command_receipts, application_eligibility_assessments, application_eligibility_checks TO cross_stack_observer',
+    );
   fs.writeFileSync('/fixture/actors.json', JSON.stringify(manifest), {
     mode: 0o600,
     flag: 'wx',

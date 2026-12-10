@@ -5,7 +5,10 @@ const { treeHash, root } = require('./prepare.cjs');
 const { serializeEnv } = require('../local-runtime/env-file.cjs');
 const { createHash } = require('node:crypto');
 function revise(state, resources) {
-  if (state.suite !== 'rental' || resources.containers.some((c) => c.running))
+  if (
+    state.suite === 'infrastructure' ||
+    resources.containers.some((c) => c.running)
+  )
     throw new Error('REVISION_REQUIRES_STOPPED_RENTAL_RUN');
   const revision = String(Date.now());
   const directory = path.join(state.directory, 'revisions', revision);
@@ -17,6 +20,10 @@ function revise(state, resources) {
     fs.cpSync(path.join(root, source), path.join(directory, target), {
       recursive: true,
     });
+  fs.copyFileSync(
+    path.join(root, 'test/cross-stack/suites.cjs'),
+    path.join(directory, 'checks/suites.cjs'),
+  );
   fs.copyFileSync(
     path.join(root, 'infra/cross-stack/Dockerfile.runner'),
     path.join(directory, 'suite/Dockerfile'),
