@@ -1,0 +1,204 @@
+# Cross-Stack Phase 1 infrastructure
+
+This is the permanent infrastructure smoke suite, owned by `renyqo-app`. It does
+not implement the complete rental lifecycle acceptance scenarios. Existing ACTIVE
+consideration/no-show policy, WAITING anonymity and deferred Provider fan-out are
+unchanged. Canonical verification decisions remain backend/API work for later
+acceptance scenarios; frontend decision integration is outside this phase.
+
+## Architecture and source identity
+
+A dedicated Linux Playwright 1.65.2 runner uses a private HTTPS gateway at
+`cross-stack.test:3443` (Next.js) and `cross-stack.test:3444` (NestJS). Both browser
+and Next proxy resolve the same API URL through Docker DNS. Sharing the hostname
+retains host-only session cookies across ports; distinct origins still exercise
+CORS and CSRF. The gateway replaces forwarded headers and supports Socket.IO
+WebSocket upgrades. No validation service publishes a host port.
+
+The coordinator archives explicit immutable backend/frontend Git commits. It never
+builds the frontend maintenance working tree, switches its branch or copies root
+`.env` files. The frontend uses a validation-specific Dockerfile with public
+configuration fixed at build time. The backend uses its source Dockerfile with
+only the Node base reference pinned in the generated snapshot. There is no
+frontend product change or separate frontend implementation branch.
+
+Application commits, copied infrastructure/suite hashes, controller hash, image
+IDs/digests, timings and execution status identify the tested source pair. Before
+this infrastructure is committed, its copied content hashes identify the
+uncommitted implementation separately from the immutable application revisions.
+
+PostgreSQL, SeaweedFS, Moto, storage configuration, official role provisioning,
+production role assertions and the existing Worker supervisor/readiness client
+are reused. The Cross-Stack dependency supervisor reuses provisioning and role
+assertions without receiving administrator credentials. Migration and fixture
+credentials exist only in the stopped one-shot jobs. No new runtime grants or
+business APIs are introduced.
+
+## Windows and Linux execution
+
+Prerequisites: Git with archive support, `tar`, Node 22, Docker Desktop Linux
+containers on Windows (or Docker Engine on Linux), and Docker Compose supporting
+`!reset`, `!override` and `up --wait`. Root repository dependencies must already be
+installed for the coordinator's existing dotenv helper. First builds require
+registry/npm/Ubuntu package access; running services have internal-only networks.
+Runner, Node, database, storage and Moto bases are pinned by digest; Playwright
+uses an exact package version and integrity lockfile. NSS tools are version pinned.
+
+From the backend repository, use the same command in PowerShell or a Linux shell:
+
+```text
+node scripts/cross-stack/run.cjs run --id UNIQUE-ID --backend-sha BACKEND-40-HEX --frontend-sha FRONTEND-40-HEX --frontend-repo ../renyqo
+```
+
+Use a fresh lowercase alphanumeric/hyphen ID. Existing run directories or
+colliding Docker ownership are refused. Builds reuse Docker dependency layers;
+application source and runtime data are never adopted from historical runs.
+
+The coordinator validates the rendered Compose configuration, generates fresh
+keys/certificates, deploys and compares actual migration names/checksums with
+version-controlled SQL, verifies zero drift, provisions official roles, creates
+one synthetic Applicant account, starts dependencies and services, executes the
+browser suite, then stops all task services. No migration count is hardcoded.
+
+```text
+node scripts/cross-stack/run.cjs resume --id EXISTING-ID
+node scripts/cross-stack/run.cjs stop --id EXISTING-ID
+node scripts/cross-stack/lifecycle-probe.cjs EXISTING-ID
+npm run test:cross-stack-infrastructure
+```
+
+`resume` is a warm restart of the exact retained images/configuration, not an
+upgrade mechanism. Fixtures verify their existing account before reuse. Compose
+uses `--no-recreate`; changing source/configuration requires a new run ID rather
+than silently replacing a container. The lifecycle probe injects a startup
+failure after services are ready, verifies shutdown, then requests cancellation while
+the complete stack is running. Portable stdin cancellation uses the same handler as
+SIGINT/SIGTERM. An uncatchable host/process kill cannot promise automatic cleanup;
+inspect ownership and run `stop` explicitly before any cleanup plan.
+
+## Acceptance and evidence
+
+The Phase 1 smoke performs real browser login, protected Applicant route access,
+Secure/HttpOnly/SameSite=Lax cookie checks, authenticated API access, missing-token
+and foreign-Origin rejection, authorized logout, and a real authenticated
+WebSocket namespace handshake. Node and Chromium trust the run CA; a separate
+untrusted-CA probe must fail with a certificate verification error. Worker health
+requires its actual SQS poll over the configured TLS/DNS route.
+
+Discovery and execution have different report files. The acceptance manifest
+requires every discovered test to execute once and pass, with nonzero test count,
+no omissions, skips, failures or flaky retries. Unit tests explicitly reject a
+successful `--list` report as execution evidence. A failed test cannot be rescued
+by a successful discovery command.
+
+Generated data is ignored under `.tmp/cross-stack/<id>/`:
+
+| Location                                           | Purpose                                                                                       |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `manifest.json`                                    | Source pair, hashes, phase durations and current status                                       |
+| `evidence/`                                        | Sanitized acceptance/checkpoints, resource inventories and metrics                            |
+| `private/`                                         | Credentials, encryption key, certificates, fixture account and raw logs/reports; never upload |
+| `backend/`, `frontend/`, `suite/`, `verification/` | Explicit source and infrastructure snapshots                                                  |
+
+No browser storage state, cookie values, passwords, private keys or document
+contents enter exported evidence. Screenshots/traces are disabled for this
+authentication-only smoke; private raw reports and coded checkpoints support
+diagnosis. Existing full backend regressions are not automatically rerun.
+
+The CI smoke is manually dispatched with an explicit readable frontend repository
+and immutable SHA. It is not a required PR gate. Cross-repository checkout must
+already be authorized; the workflow introduces no privileged token. CI uploads
+only `evidence/` for seven days and stops task services even after failure. Hosted
+runner teardown is platform-owned; the scripts themselves do not remove resources.
+
+## Security and resource lifecycle
+
+Every container, volume and network has exact run ownership labels. Inventories
+record container IDs, volume creation identity, network IDs, mounts and consumers.
+Before startup/stop/cleanup, guards reject foreign binds/volumes/networks, published
+ports, non-disposable ownership and Docker sockets. The coordinator has bounded
+subprocess execution and startup waits. Shutdown drains services with a bounded
+Compose stop; it never runs `down`, `prune`, forced removal or automatic deletion.
+
+Development/E2E profiles, data, certificates and keys are neither inputs nor
+cleanup candidates. API and Worker use their restricted physical logins with
+production security assertions enabled. Cloudinary/OpenAI configuration is
+explicitly local-disabled; runtime networking prevents outbound access. Local
+AWS-shaped identities are newly generated and cannot reach real AWS.
+
+```text
+node scripts/cross-stack/cleanup.cjs plan EXISTING-ID
+```
+
+Review the exact plan and obtain user approval for its SHA-256 before running:
+
+```text
+node scripts/cross-stack/cleanup.cjs execute EXISTING-ID APPROVED-PLAN-SHA256
+```
+
+Execution refuses running containers, changed identities, foreign volume/network
+consumers or invalid ownership. It removes only the approved stopped containers,
+networks and volumes. Images, build caches, source snapshots, private run data and
+evidence remain preserved. Never infer approval from names, age or disposability.
+
+## Scope and limitations
+
+Moto and SeaweedFS are local AWS-compatible integrations, not complete AWS IAM or
+GuardDuty validation. Phase 1 proves Worker polling readiness, not a document
+upload/finalization scenario or real malware protection. No automatic CLEAN
+producer is installed. Document scenarios must later supply explicitly simulated
+verdicts bound to real uploaded versions and use the real Worker.
+
+WebSocket connectivity does not establish event delivery/causality or reconnect
+reconciliation coverage; those belong to later workflow scenarios. Resource samples
+are observations, not peak memory or production capacity guarantees. Dependency
+package retention and cross-repository CI authorization remain operational inputs.
+
+Review implementation and acceptance evidence before committing or starting Phase 2.
+
+## Graceful shutdown correction
+
+The gateway handles SIGTERM and SIGINT explicitly and idempotently. It closes
+listeners immediately, rejects late HTTP/upgrade requests, closes idle keep-alive
+connections, and allows active HTTP responses to finish. WebSocket forwarding uses
+the existing lockfile-pinned Engine.IO `ws` dependency, preserving text/binary
+messages and valid close codes; shutdown initiates code 1001 close handshakes on
+both sides. This avoids injecting close frames into a raw byte stream.
+
+The application drain budget is five seconds. Remaining HTTP requests, incomplete
+TLS/HTTP connections and uncooperative WebSocket peers are then explicitly closed
+and counted. An eight-second hard deadline reports failure if resources remain.
+Docker's existing fifteen-second stop deadline is unchanged. The gateway also uses
+Compose `init: true` for signal forwarding/reaping; it does not replace explicit
+application draining. Repeated signals reuse one shutdown operation.
+
+`shutdown-latest.json` and timestamped shutdown reports distinguish:
+
+| Classification                 | Meaning                                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `graceful`                     | Exit zero; gateway additionally supplies a fresh completion acknowledgement with zero remaining connections/requests           |
+| `bounded-drain`                | Exit zero after the application explicitly closed peers exceeding its connection budget; counts remain visible                 |
+| `expected-signal`              | Existing Next.js SIGTERM exit 143; accepted as controlled signal termination, not a positive application drain acknowledgement |
+| `forced`                       | Exit 137 or recorded OOM kill; verification fails                                                                              |
+| `unexpected-failure`           | Other unapproved nonzero process exit; verification fails                                                                      |
+| `still-running` / `unverified` | Running resources or missing/invalid gateway acknowledgement; verification fails                                               |
+| `previously-stopped`           | No new graceful-shutdown claim; a previously started gateway still needs its recorded acknowledgement                          |
+
+The completion acknowledgement is read only from logs since that container's
+latest start. Resource identities must remain present through shutdown. A stopped
+container alone no longer establishes gateway shutdown acceptance.
+
+After a successful normal run, execute the one-time deployed connection probe:
+
+```text
+node scripts/cross-stack/run.cjs gateway-probe --id EXISTING-ID
+```
+
+It reuses the same runner/container and starts real Chromium and HTTPS clients.
+The probe holds an authenticated WebSocket, idle persistent HTTPS connection and
+an intentionally incomplete HTTP upload. The coordinator sends actual SIGINT to
+the gateway and checks clean code 1001, idle closure, bounded partial-upload abort,
+exit zero and drain telemetry. It does not submit a complete business command.
+The normal run proves SIGTERM; focused Linux child-process tests prove both signals,
+repeated mixed signals, successful active HTTP draining and stalled-peer bounds.
+Startup failure and cancellation probes include the running gateway.

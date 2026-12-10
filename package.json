@@ -50,6 +50,8 @@
     "audit:prod": "npm audit --omit=dev --audit-level=high",
     "eval:listing-assistance": "ts-node --project tsconfig.evals.json evals/listing-assistance/run.ts",
     "local:runtime": "node scripts/local-runtime/cli.cjs",
+    "cross-stack": "node scripts/cross-stack/run.cjs",
+    "test:cross-stack-infrastructure": "node --test scripts/cross-stack/*.test.cjs",
     "test:local-runtime": "node --test scripts/local-runtime/*.test.cjs"
   },
   "dependencies": {

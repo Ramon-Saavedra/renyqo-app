@@ -1,0 +1,58 @@
+name: Cross-Stack infrastructure smoke
+on:
+  workflow_dispatch:
+    inputs:
+      frontend_repository:
+        description: Frontend repository (owner/name), readable by this job
+        required: true
+        type: string
+      frontend_sha:
+        description: Immutable frontend commit (40 hex characters)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  phase1-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: backend
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.frontend_repository }}
+          ref: ${{ inputs.frontend_sha }}
+          path: frontend
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --no-audit
+        working-directory: backend
+      - run: npm run test:cross-stack-infrastructure
+        working-directory: backend
+      - name: Real isolated infrastructure acceptance
+        working-directory: backend
+        env:
+          FRONTEND_SHA: ${{ inputs.frontend_sha }}
+        run: node scripts/cross-stack/run.cjs run --id ci-${{ github.run_id }}-${{ github.run_attempt }} --backend-sha "$GITHUB_SHA" --frontend-sha "$FRONTEND_SHA" --frontend-repo ../frontend
+      - name: Deployed gateway connection draining
+        working-directory: backend
+        run: node scripts/cross-stack/run.cjs gateway-probe --id ci-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Failure and cancellation guards
+        working-directory: backend
+        run: node scripts/cross-stack/lifecycle-probe.cjs ci-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Stop task services on job failure
+        if: always()
+        working-directory: backend
+        run: node scripts/cross-stack/run.cjs stop --id ci-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-stack-evidence
+          path: backend/.tmp/cross-stack/*/evidence/
+          retention-days: 7
+          include-hidden-files: false

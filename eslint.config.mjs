@@ -51,6 +51,10 @@ export default tseslint.config(
     },
   },
   {
+    files: ['scripts/cross-stack/**/*.cjs', 'test/cross-stack/**/*.cjs'],
+    languageOptions: { globals: { test: 'off', expect: 'off' } },
+  },
+  {
     files: [
       'scripts/e2e-shards.cjs',
       'scripts/e2e-shards.test.cjs',
@@ -59,6 +63,9 @@ export default tseslint.config(
       'scripts/backend-source-provenance.cjs',
       'scripts/backend-source-provenance.test.cjs',
       'scripts/local-runtime/**/*.cjs',
+      'scripts/cross-stack/**/*.cjs',
+      'infra/cross-stack/*.cjs',
+      'test/cross-stack/**/*.cjs',
     ],
     extends: [tseslint.configs.disableTypeChecked],
     rules: {
