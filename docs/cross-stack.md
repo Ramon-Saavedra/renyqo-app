@@ -202,3 +202,75 @@ exit zero and drain telemetry. It does not submit a complete business command.
 The normal run proves SIGTERM; focused Linux child-process tests prove both signals,
 repeated mixed signals, successful active HTTP draining and stalled-peer bounds.
 Startup failure and cancellation probes include the running gateway.
+
+## Phase 2: rental lifecycle acceptance
+
+Use the existing coordinator with `--suite rental`. Backend and frontend must
+still be full immutable commit SHAs; uncommitted validation code is copied and
+hashed separately. Never archive the frontend working tree.
+
+```text
+node scripts/cross-stack/run.cjs run --id UNIQUE-ID --suite rental --backend-sha BACKEND-40HEX --frontend-sha FRONTEND-40HEX --frontend-repo ../renyqo
+```
+
+The required coverage manifest contains the infrastructure browser smoke, the
+seven-Applicant lifecycle, authorization, and two independent completion races
+(same and different candidates). Every scenario uses a fresh workspace and
+synthetic actors. Account/profile/workspace/plan provisioning establishes only
+prerequisites. Listings, applications, viewing proposals, confirmations and
+rental completion use the real browser interfaces. Direct authenticated API
+mutations are limited to rejection/replay probes where the UI cannot perform
+the forbidden action. No verification gate, ranking or Provider team delivery
+is introduced.
+
+The lifecycle includes future confirmed, pending and already-started viewings.
+The last appointment is proposed through the UI at minute precision with a
+20–80 second lead time and explicit short-notice confirmation. Other assertions
+overlap this lead time; a bounded wall-clock condition observes the actual
+start boundary. There are no clock patches, database timestamp rewrites or
+arbitrary sleeps. The measured boundary wait is a checkpoint. An already-started
+appointment must become OUTCOME_PENDING, while the future appointment is cancelled
+and the pending proposal closes.
+
+One Chromium process hosts independent actor contexts. Four online Applicants
+include the selected candidate, other ACTIVE candidates and a WAITING candidate.
+Closed contexts represent both ACTIVE and WAITING offline recipients. Passive
+WebSocket frame observations correlate actual `domain-event` lifecycle event IDs
+with the outbox. Online acceptance requires an HTTP refetch and updated UI without
+manual refresh. Offline contexts reconnect only after independent database
+observation proves their durable notifications exist.
+
+The observer is a short-lived independent job. Its isolated database identity has
+SELECT grants only, no runtime role memberships, and BYPASSRLS solely to read the
+synthetic workspaces in this disposable database. No production migration or
+application grants change. Preflight proves DML is denied with 42501 even in a
+READ WRITE transaction, checks effective ACLs and privileged-function access,
+and verifies the run/database identity. Observations use fixed parameterized
+queries, REPEATABLE READ READ ONLY and a five-second statement timeout. The
+browser runner receives neither database credentials nor a Docker socket.
+
+Browser success alone is insufficient. `rental-acceptance.json` additionally
+requires offline corroboration and final observer agreement for all four
+business datasets. Execution manifests reject missing, extra, duplicate, skipped,
+flaky or failed browser scenarios. Retries remain disabled. Raw diagnostic files
+stay private; exported evidence contains synthetic IDs, statuses and causal refs.
+
+### Explicit development iterations
+
+```text
+node scripts/cross-stack/run.cjs revise --id EXISTING-STOPPED-RENTAL-ID
+```
+
+This command requires every owned container to be stopped. It preserves prior
+inputs, fixtures, containers and evidence, copies a new version of the suite and
+checks, builds only the runner, and uses new versioned fixture/runner/observer
+jobs. Shared application services, storage and database volumes are reused.
+Each iteration provisions fresh datasets; prior failed datasets are retained.
+Use this explicit development operation rather than acceptance retries.
+
+Shutdown evidence retains all historical job failures. For a rental iteration,
+`currentAttemptVerified` separately requires the current jobs and application
+services to pass the unchanged shutdown classifier, all owned resources to be
+stopped, and every identity to remain present. Historical failures are never
+relabeled graceful. Cleanup still requires a new exact hash-approved plan and
+preserves all images, caches and evidence.

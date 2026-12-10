@@ -16,6 +16,11 @@ async function main() {
   const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
   try {
     if (fs.existsSync('/fixture/account.json')) {
+      if (
+        process.env.CROSS_SUITE === 'rental' &&
+        !fs.existsSync('/fixture/actors.json')
+      )
+        await require('./rental-fixtures.cjs').provision(prisma, pool, deps);
       const previous = JSON.parse(fs.readFileSync('/fixture/account.json'));
       const user = await prisma.user.findUnique({
         where: { email: previous.email },
@@ -45,13 +50,24 @@ async function main() {
       JSON.stringify({ email, password }),
       { mode: 0o600, flag: 'wx' },
     );
+    if (process.env.CROSS_SUITE === 'rental')
+      await require('./rental-fixtures.cjs').provision(prisma, pool, deps);
     console.log('SYNTHETIC_ACCOUNT_PROVISIONED');
   } finally {
     await prisma.$disconnect();
     await pool.end();
   }
 }
-main().catch(() => {
+main().catch((error) => {
+  fs.writeFileSync(
+    '/fixture/failure.json',
+    JSON.stringify(
+      { code: error.code, name: error.name, message: error.message },
+      null,
+      2,
+    ),
+    { mode: 0o600 },
+  );
   console.error('CROSS_FIXTURE_FAILED');
   process.exitCode = 1;
 });

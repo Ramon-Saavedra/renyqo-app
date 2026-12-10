@@ -34,7 +34,7 @@ function main() {
   );
   const cli = require.resolve('@playwright/test/cli');
   function run(listOnly) {
-    return spawnSync(
+    const result = spawnSync(
       process.execPath,
       [
         cli,
@@ -43,12 +43,21 @@ function main() {
         ...(listOnly ? ['--list'] : []),
       ],
       {
-        timeout: 240000,
+        timeout: process.env.CROSS_SUITE === 'rental' ? 900000 : 240000,
         maxBuffer: 2 * 1024 * 1024,
         stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, ...(listOnly ? { CROSS_LIST_ONLY: '1' } : {}) },
       },
-    ).status;
+    );
+    fs.writeFileSync(
+      `/private/${listOnly ? 'discovery' : 'execution'}-stderr.log`,
+      result.stderr || '',
+    );
+    fs.writeFileSync(
+      `/private/${listOnly ? 'discovery' : 'execution'}-stdout.log`,
+      result.stdout || '',
+    );
+    return result.status;
   }
   const discoveryExit = run(true);
   if (fs.existsSync('/private/execution.json'))
@@ -72,6 +81,12 @@ function main() {
   manifest.runnerNode = process.version;
   manifest.playwright = require('@playwright/test/package.json').version;
   manifest.completedAt = new Date().toISOString();
+  manifest.suite = process.env.CROSS_SUITE || 'infrastructure';
+  if (manifest.suite === 'rental') {
+    manifest.coverage = require('./coverage.cjs').coverage(discovered);
+    manifest.passed = manifest.passed && manifest.coverage.passed;
+    manifest.databaseCorroborationRequired = true;
+  }
   fs.writeFileSync(
     '/evidence/acceptance.json',
     JSON.stringify(manifest, null, 2),
@@ -79,8 +94,8 @@ function main() {
   // Raw reports remain on the separate private mount and are never exported.
   console.log(
     manifest.passed
-      ? 'PHASE1_BROWSER_ACCEPTANCE_PASS'
-      : 'PHASE1_BROWSER_ACCEPTANCE_FAILED',
+      ? 'CROSS_BROWSER_ACCEPTANCE_PASS'
+      : 'CROSS_BROWSER_ACCEPTANCE_FAILED',
   );
   process.exitCode = manifest.passed ? 0 : 1;
 }

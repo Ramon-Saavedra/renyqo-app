@@ -44,8 +44,7 @@ services:
     user: '0:0'
     env_file: ['${LOCAL_DIRECTORY}/migration.env']
     command: ['node', '/checks/fixture.cjs']
-    volumes:
-      ['${CROSS_CHECKS}:/checks:ro', '${LOCAL_DIRECTORY}/fixture:/fixture']
+    volumes: ['${CROSS_CHECKS}:/checks:ro', '${CROSS_FIXTURE}:/fixture']
     networks: [runtime]
     labels: *labels
   api:
@@ -78,10 +77,24 @@ services:
     image: ${CROSS_RUNNER_IMAGE}
     init: true
     shm_size: 1gb
+    environment:
+      CROSS_SUITE: ${CROSS_SUITE:-infrastructure}
     volumes:
       - ${LOCAL_DIRECTORY}/certs/ca.crt:/certs/ca.crt:ro
-      - ${LOCAL_DIRECTORY}/fixture:/fixture:ro
-      - ${LOCAL_DIRECTORY}/browser:/private
+      - ${CROSS_FIXTURE}:/fixture:ro
+      - ${CROSS_BROWSER}:/private
+      - ${CROSS_EVIDENCE}:/evidence
+    networks: [runtime]
+    labels: *labels
+  observer:
+    image: ${LOCAL_IMAGE}
+    user: '0:0'
+    env_file: ['${LOCAL_DIRECTORY}/observer.env']
+    command: ['node', '/checks/observe-rental.cjs']
+    volumes:
+      - ${CROSS_CHECKS}:/checks:ro
+      - ${CROSS_FIXTURE}:/fixture:ro
+      - ${CROSS_BROWSER}:/private:ro
       - ${CROSS_EVIDENCE}:/evidence
     networks: [runtime]
     labels: *labels

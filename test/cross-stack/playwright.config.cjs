@@ -1,12 +1,16 @@
 const { defineConfig } = require('@playwright/test');
 module.exports = defineConfig({
   testDir: './scenarios',
-  testMatch: '**/*.spec.cjs',
+  testMatch:
+    process.env.CROSS_SUITE === 'rental'
+      ? '**/*.spec.cjs'
+      : '**/infrastructure.spec.cjs',
   workers: 1,
   retries: 0,
   forbidOnly: true,
   failOnFlakyTests: true,
   timeout: 60000,
+  expect: { timeout: 15000 },
   reporter: [
     [
       'json',
@@ -17,7 +21,7 @@ module.exports = defineConfig({
       },
     ],
   ],
-  outputDir: '/tmp/browser-artifacts',
+  outputDir: '/private/browser-artifacts',
   use: {
     baseURL: 'https://cross-stack.test:3443',
     locale: 'de-DE',
