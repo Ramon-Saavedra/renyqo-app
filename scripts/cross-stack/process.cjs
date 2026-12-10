@@ -27,12 +27,13 @@ function command(
     const stream = log
       ? fs.createWriteStream(log, { flags: 'a', mode: 0o600 })
       : null;
-    let output = '';
-    for (const pipe of [child.stdout, child.stderr])
-      pipe.on('data', (chunk) => {
-        stream?.write(chunk);
-        if (output.length < 8 * 1024 * 1024) output += chunk;
-      });
+    const captured = { stdout: '', stderr: '' };
+    const capture = (name) => (chunk) => {
+      stream?.write(chunk);
+      if (captured[name].length < 8 * 1024 * 1024) captured[name] += chunk;
+    };
+    child.stdout.on('data', capture('stdout'));
+    child.stderr.on('data', capture('stderr'));
     child.once('error', (error) => {
       clearTimeout(timer);
       stream?.end();
@@ -51,10 +52,15 @@ function command(
                 ? 'CROSS_CANCELLED'
                 : 'CROSS_COMMAND_FAILED',
             ),
-            { program, exitCode: code },
+            { program, exitCode: code, stderr: captured.stderr },
           ),
         );
-      else resolve({ code, output });
+      else
+        resolve({
+          code,
+          output: captured.stdout,
+          stderr: captured.stderr,
+        });
     });
   });
 }
