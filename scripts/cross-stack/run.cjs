@@ -129,7 +129,7 @@ async function stop() {
     });
   }
   const report =
-    state.suite === 'rental'
+    state.suite !== 'infrastructure'
       ? require('./rental-shutdown.cjs').assessRentalShutdown(
           state,
           before,
@@ -148,7 +148,9 @@ async function stop() {
     output,
   );
   state.shutdownVerified =
-    state.suite === 'rental' ? report.currentAttemptVerified : report.passed;
+    state.suite !== 'infrastructure'
+      ? report.currentAttemptVerified
+      : report.passed;
   save();
   if (!state.shutdownVerified) throw new Error('SHUTDOWN_NOT_GRACEFUL');
 }
@@ -299,7 +301,7 @@ async function browser() {
     }),
   );
   await phase('browser', () =>
-    state.suite === 'rental'
+    state.suite !== 'infrastructure'
       ? require('./rental-runner.cjs').rentalRunner(state, compose, docker)
       : compose(
           [
@@ -367,129 +369,7 @@ async function main() {
       JSON.stringify(baseline, null, 2),
     );
     await validateConfiguration();
-    await phase('builds', async () => {
-      const d = state.directory,
-        p = path.join(d, 'private');
-      const owner = [
-        '--label',
-        'io.renyqo.project=renyqo-app',
-        '--label',
-        'io.renyqo.purpose=cross-stack',
-        '--label',
-        `io.renyqo.run=${state.project}`,
-        '--label',
-        'io.renyqo.disposable=true',
-      ];
-      await docker(
-        [
-          'build',
-          ...owner,
-          '--target',
-          'production',
-          '-t',
-          `${state.project}:backend`,
-          path.join(d, 'backend'),
-        ],
-        'backend-build',
-      );
-      await docker(
-        [
-          'build',
-          ...owner,
-          '--target',
-          'migrate',
-          '-t',
-          `${state.project}:migration`,
-          path.join(d, 'backend'),
-        ],
-        'migration-build',
-      );
-      await docker(
-        [
-          'build',
-          ...owner,
-          '-f',
-          path.join(p, 'Dockerfile.frontend'),
-          '-t',
-          `${state.project}:frontend`,
-          path.join(d, 'frontend'),
-        ],
-        'frontend-build',
-      );
-      await docker(
-        [
-          'build',
-          ...owner,
-          '-t',
-          `${state.project}:runner`,
-          path.join(d, 'suite'),
-        ],
-        'runner-build',
-      );
-    });
-    const labels = [
-      '--label',
-      'io.renyqo.project=renyqo-app',
-      '--label',
-      'io.renyqo.purpose=cross-stack',
-      '--label',
-      `io.renyqo.run=${state.project}`,
-      '--label',
-      'io.renyqo.disposable=true',
-    ];
-    await phase('linux-guard-tests', async () => {
-      const helper = await docker([
-        'create',
-        '--name',
-        `${state.project}-linux-checks`,
-        ...labels,
-        '--network',
-        'none',
-        '--mount',
-        `type=bind,source=${state.directory}/verification,target=/verification,readonly`,
-        `${state.project}:backend`,
-        'node',
-        '--test',
-        '/verification/scripts/cross-stack/resources.test.cjs',
-        '/verification/scripts/cross-stack/manifest.test.cjs',
-        '/verification/scripts/cross-stack/shutdown.test.cjs',
-        '/verification/scripts/cross-stack/gateway.test.cjs',
-      ]);
-      await docker(['start', '-a', helper.output.trim()], 'linux-tests');
-      state.linuxGuardTestsPassed = true;
-      save();
-    });
-    for (const suffix of ['data', 'documents'])
-      await docker([
-        'volume',
-        'create',
-        ...labels,
-        `${state.project}-${suffix}`,
-      ]);
-    await phase('certificates', async () => {
-      const p = path.join(state.directory, 'private');
-      const helper = await docker([
-        'create',
-        '--name',
-        `${state.project}-certificates`,
-        ...labels,
-        '--network',
-        'none',
-        '--mount',
-        `type=bind,source=${p}/certs,target=/certs`,
-        '--mount',
-        `type=bind,source=${p}/certificates.py,target=/generate.py,readonly`,
-        '--entrypoint',
-        'python',
-        'motoserver/moto:5.1.18@sha256:c99ea4ab0881e1d95af5601c2cd42ef4dac15eefdf6597532c59d9631068818a',
-        '/generate.py',
-        '--dns-name',
-        'cross-stack.test',
-      ]);
-      state.certificateContainer = helper.output.trim();
-      save();
-      await docker(['start', '-a', state.certificateContainer], 'certificates');
-    });
+    await require('./build.cjs').build(state, { docker, phase, save });
   } else {
     if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(options.id))
       throw new Error('INVALID_RUN_ID');
@@ -563,6 +443,9 @@ async function main() {
           'rental-shutdown',
           'coverage',
           'rental-event-evidence',
+          'suite-registry',
+          'phase3a-observer',
+          'realtime-admission',
         ].map((name) => `/verification/scripts/cross-stack/${name}.test.cjs`),
       ]);
       await docker(
@@ -573,84 +456,13 @@ async function main() {
     // Versioned jobs preserve old containers and their immutable inputs.
   }
   if (action === 'stop') return stop();
-  if (action === 'gateway-probe') {
-    await start();
-    const ready = path.join(
-      state.directory,
-      'evidence/gateway-live-ready.json',
-    );
-    if (fs.existsSync(ready)) throw new Error('LIVE_PROBE_ALREADY_EXECUTED');
-    fs.writeFileSync(
-      path.join(state.directory, 'private/browser/shutdown-probe-request.json'),
-      '{}',
-      { flag: 'wx' },
-    );
-    await compose(['up', '--no-recreate', '-d', 'runner'], 'gateway-probe');
-    const deadline = Date.now() + 30000;
-    while (!fs.existsSync(ready)) {
-      if (Date.now() > deadline) throw new Error('LIVE_PROBE_NOT_READY');
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    const current = await inventory(state.project);
-    const gateway = current.containers.find(
-      (c) => c.labels?.['com.docker.compose.service'] === 'gateway',
-    );
-    const runner = current.containers.find(
-      (c) => c.labels?.['com.docker.compose.service'] === 'runner',
-    );
-    const began = Date.now();
-    await docker(['kill', '--signal', 'SIGINT', gateway.id], 'gateway-probe');
-    const wait = await docker(['wait', runner.id], 'gateway-probe');
-    const after = await inventory(state.project);
-    const stopped = after.containers.find((c) => c.id === gateway.id);
-    const logs = (
-      await docker(
-        ['logs', '--since', gateway.startedAt, gateway.id],
-        'gateway-probe',
-      )
-    ).output;
-    const events = logs.split('\n').flatMap((line) => {
-      try {
-        return [JSON.parse(line)];
-      } catch {
-        return [];
-      }
+  if (action === 'gateway-probe')
+    return require('./gateway-probe.cjs').probe(state, {
+      start,
+      compose,
+      docker,
+      save,
     });
-    const started = events.find((e) => e.signal === 'GATEWAY_DRAIN_STARTED');
-    const done = events.find((e) => e.signal === 'GATEWAY_DRAIN_COMPLETE');
-    const client = JSON.parse(
-      fs.readFileSync(
-        path.join(state.directory, 'evidence/gateway-live-client.json'),
-      ),
-    );
-    const report = {
-      signal: 'SIGINT',
-      gatewayExitCode: stopped.exitCode,
-      oomKilled: stopped.oomKilled,
-      durationMs: Date.now() - began,
-      started,
-      done,
-      client,
-    };
-    report.passed =
-      wait.output.trim() === '0' &&
-      stopped.exitCode === 0 &&
-      !stopped.oomKilled &&
-      client.passed &&
-      started?.requests > 0 &&
-      started?.webSockets >= 2 &&
-      done?.forcedSockets > 0 &&
-      done.durationMs < 8000;
-    fs.writeFileSync(
-      path.join(state.directory, 'evidence/gateway-live-proof.json'),
-      JSON.stringify(report, null, 2),
-    );
-    if (!report.passed) throw new Error('GATEWAY_LIVE_PROBE_FAILED');
-    state.status = 'passed';
-    state.gatewayLiveProbeVerified = true;
-    save();
-    return;
-  }
   if (action === 'cancel-probe') {
     await start();
     await new Promise((resolve) => {

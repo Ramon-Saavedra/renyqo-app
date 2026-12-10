@@ -1,9 +1,18 @@
 const { expect } = require('@playwright/test');
 const { get, workspace, checkpoint } = require('./actors.cjs');
-async function apply(actor, listing, expected, scenario) {
+async function apply(
+  actor,
+  listing,
+  expected,
+  scenario,
+  { openDirectly = false } = {},
+) {
   const page = actor.page;
-  await page.goto('/listings');
-  await page.getByRole('link', { name: listing.title, exact: true }).click();
+  if (openDirectly) await page.goto(`/listings/${listing.id}`);
+  else {
+    await page.goto('/listings');
+    await page.getByRole('link', { name: listing.title, exact: true }).click();
+  }
   await expect(page).toHaveURL(new RegExp(`/listings/${listing.id}`));
   const submitted = page.waitForResponse(
     (r) =>

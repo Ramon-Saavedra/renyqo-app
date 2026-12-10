@@ -9,6 +9,7 @@ function fixture(scenario) {
   return manifest.scenarios[scenario];
 }
 async function login(browser, account) {
+  await require('./realtime-admission.cjs').admit();
   const context = await browser.newContext({
     baseURL: front,
     locale: 'de-DE',
@@ -17,50 +18,7 @@ async function login(browser, account) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.setDefaultNavigationTimeout(30000);
-  const evidence = { events: [], refetches: [], connected: false };
-  const sockets = new Set();
-  page.on('websocket', (socket) => {
-    if (!socket.url().startsWith('wss://cross-stack.test:3444/socket.io/'))
-      return;
-    socket.on('framereceived', ({ payload }) => {
-      const frame = String(payload);
-      if (frame.startsWith('40/realtime,')) {
-        sockets.add(socket);
-        evidence.connected = true;
-      }
-      if (!frame.startsWith('42/realtime,')) return;
-      try {
-        const [type, event] = JSON.parse(frame.slice('42/realtime,'.length));
-        if (
-          type === 'domain-event' &&
-          event?.type === 'application.lifecycle.changed'
-        )
-          evidence.events.push({
-            ...event,
-            receivedAt: new Date().toISOString(),
-          });
-      } catch {
-        /* Non-domain frames are deliberately not collected. */
-      }
-    });
-    socket.on('close', () => {
-      sockets.delete(socket);
-      evidence.connected = sockets.size > 0;
-    });
-  });
-  page.on('response', (response) => {
-    if (
-      response.request().method() === 'GET' &&
-      response.status() === 200 &&
-      /\/api\/v1\/(applicant\/applications|me\/notifications)/.test(
-        response.url(),
-      )
-    )
-      evidence.refetches.push({
-        path: new URL(response.url()).pathname,
-        at: new Date().toISOString(),
-      });
-  });
+  const evidence = require('./realtime-evidence.cjs').capture(page);
   await page.goto('/login');
   await page.getByLabel(/E-Mail/i).fill(account.email);
   await page.locator('#login-password').fill(account.password);

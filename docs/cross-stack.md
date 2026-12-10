@@ -274,3 +274,87 @@ services to pass the unchanged shutdown classifier, all owned resources to be
 stopped, and every identity to remain present. Historical failures are never
 relabeled graceful. Cleanup still requires a new exact hash-approved plan and
 preserves all images, caches and evidence.
+
+## Phase 3A: application and viewing lifecycle
+
+```text
+node scripts/cross-stack/run.cjs run --id UNIQUE-ID --suite phase3a --backend-sha BACKEND-40HEX --frontend-sha FRONTEND-40HEX --frontend-repo ../renyqo
+```
+
+`test/cross-stack/suites.cjs` is the explicit registry for discovery, execution,
+fixture cohorts, deadlines and required titles. `infrastructure` requires one
+smoke, `rental` preserves the original five scenarios, and `phase3a` requires
+exactly nineteen: those five plus fourteen application/viewing scenarios.
+`phase3a-focused` is a development selection of the fourteen new scenarios; it
+cannot establish combined Phase 3A acceptance. Unknown suite names fail closed.
+Removing any required title, duplicating one or running only discovery fails
+acceptance. Execution still requires a single successful result per title,
+without retries, skips or flaky passes.
+
+The seven application cohorts cover ACTIVE and WAITING withdrawal, rejection
+with promotion, restoration with free/full capacity, UI profile eligibility
+and reapplication, and concurrent withdrawal/rejection. Seven viewing cohorts
+cover negotiation, replacement/cancellation, positive/negative interest after
+completion, and each of the three no-show attributions. Applicant no-show also
+exercises a valid correction and restoration of the original consideration
+position. These are existing domain contracts, not scoring rules.
+
+Each new scenario has its own synthetic workspace, listing, accounts and
+application queue. `container/fixtures/phase3a.cjs` establishes the explicitly
+approved historical prerequisites, including old Provider rejection and ended
+appointments. Histories have valid transition payloads; workflows retain
+proposal, appointment, attribution and revision constraints. Historical closed
+appointments establish that restoration cannot revive obsolete commitments.
+No browser-created timestamps are rewritten and no global clock is patched.
+Every operation under test uses the real production UI. Read-only HTTP checks
+corroborate state and check foreign-workspace, other-Applicant and WAITING
+visibility. The existing Phase 2 negative mutation probes remain mandatory.
+
+`support/realtime-evidence.cjs` passively captures schema-versioned lifecycle
+and viewing events from real authenticated WebSockets. The legacy lifecycle
+event collection stays compatible with Phase 2. New observers are armed before
+the operation and require the relevant event before accepting an authoritative
+HTTP refetch. Provider fan-out is deferred and is not an acceptance requirement.
+Transport open/acknowledgement/error/close timestamps remain in private diagnostics.
+All browser contexts share the gateway IP. Actor admission observes actual socket
+attempts and waits for their rolling 60-second window when the 40-attempt budget
+is occupied, leaving headroom below the unchanged production limit of 60.
+This condition-based scheduling is recorded in `realtime-admission.jsonl`;
+it does not retry acceptance operations or fabricate a connected state.
+
+Database observation separates access verification, rental invariants,
+application invariants and viewing invariants. All queries are fixed and
+parameterized by the scenario listing. Historical prerequisite activities are
+preserved but excluded from notification-production assertions; every runtime
+activity is checked against the existing recipient policy. Assertions also
+cover exact promotion effects, admission/consideration order, event/outbox
+correlation, outcome revisions, correction references, unique commitments and
+absence of orphaned pending proposals. Observer SELECT grants are extended only
+inside this disposable database; production grants and migrations are unchanged.
+The Phase 2 offline checkpoint observes its rental cohort independently; final
+corroboration checks every completed domain and all required cohort names.
+
+The coordinator delegates image construction and the gateway connection probe
+to focused modules. `revise` also supports Phase 3A, retaining prior inputs,
+failed jobs and evidence while provisioning new independent datasets on the
+same isolated environment. A failed earlier job remains recorded as a failure
+in shutdown evidence, separate from the current attempt's shutdown result.
+
+Run the CJS checks as well as repository quality gates because the repository's
+standard lint/format commands select TypeScript files:
+
+```text
+node --test scripts/cross-stack/*.test.cjs
+npx eslint scripts/cross-stack test/cross-stack
+npx prettier --check scripts/cross-stack test/cross-stack
+npm run typecheck
+npm run lint
+npm run format:check
+```
+
+Signal/process gateway checks run on Linux in the isolated verification job.
+After validation, preserve evidence and generate an exact `cleanup.cjs plan`.
+Execute its SHA-256 through guarded cleanup only with applicable user
+authorization. Phase 3A's task authorization covers exclusively its stopped,
+owned temporary resources after identity, mount and consumer checks. Images,
+build caches, historical artifacts and permanent development resources remain.

@@ -1,10 +1,7 @@
 const { defineConfig } = require('@playwright/test');
 module.exports = defineConfig({
   testDir: './scenarios',
-  testMatch:
-    process.env.CROSS_SUITE === 'rental'
-      ? '**/*.spec.cjs'
-      : '**/infrastructure.spec.cjs',
+  testMatch: require('./suites.cjs').suite(process.env.CROSS_SUITE).match,
   workers: 1,
   retries: 0,
   forbidOnly: true,

@@ -18,7 +18,7 @@ async function rentalRunner(state, compose, docker) {
     JSON.stringify({ passed: false, stage: 'preflight', run: state.project }),
   );
   async function observe(nonce, requestId = randomUUID()) {
-    if (!['preflight', 'offline', 'final'].includes(nonce))
+    if (!['preflight', 'offline', 'final', 'evidence'].includes(nonce))
       throw new Error('OBSERVER_REQUEST_REFUSED');
     fs.writeFileSync(
       path.join(privateDir, 'observer-request.json'),
@@ -56,7 +56,10 @@ async function rentalRunner(state, compose, docker) {
   await compose(['up', '--no-recreate', '-d', runner], 'browser');
   const id = (await compose(['ps', '-aq', runner], 'browser')).output.trim();
   if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('RUNNER_IDENTITY_REFUSED');
-  const deadline = Date.now() + 900000;
+  const definition = require('../../test/cross-stack/suites.cjs').suite(
+    state.suite,
+  );
+  const deadline = Date.now() + definition.timeoutMs;
   let offlineObserved = false;
   let exit;
   const samples = [];
@@ -105,6 +108,7 @@ async function rentalRunner(state, compose, docker) {
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
   await docker(['logs', id], 'browser');
+  if (exit !== 0) await observe('evidence').catch(() => {});
   if (exit !== 0)
     throw Object.assign(
       new Error(
@@ -112,7 +116,8 @@ async function rentalRunner(state, compose, docker) {
       ),
       { exitCode: exit },
     );
-  if (!offlineObserved) throw new Error('OFFLINE_CORROBORATION_MISSING');
+  if (definition.scenarios.includes('lifecycle') && !offlineObserved)
+    throw new Error('OFFLINE_CORROBORATION_MISSING');
   const final = await observe('final');
   fs.writeFileSync(
     aggregate,
