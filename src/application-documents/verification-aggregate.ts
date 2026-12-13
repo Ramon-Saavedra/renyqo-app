@@ -1,3 +1,5 @@
+import { historicalMemberActor } from '../member-presentation/actor-snapshot.contract';
+
 export const requirementVerificationStates = [
   'AWAITING_EVIDENCE',
   'PROCESSING',
@@ -75,6 +77,7 @@ export type VisibleDecision = {
   evidenceFileId: string | null;
   reason: string | null;
   actorUserId: string;
+  actorSnapshot?: unknown;
   decidedAt: Date;
   previousDecisionId: string | null;
 };
@@ -87,6 +90,7 @@ export function providerDecision(decision: VisibleDecision | null) {
     evidenceFileId: decision.evidenceFileId,
     reason: decision.reason,
     actorUserId: decision.actorUserId,
+    actor: historicalMemberActor(decision.actorSnapshot),
     decidedAt: decision.decidedAt,
     previousDecisionId: decision.previousDecisionId,
   };

@@ -17,6 +17,7 @@ import type {
   ReadModelApplication,
   ProviderReadModelApplication,
 } from '../read-model-select';
+import type { ProviderCompactListingDto } from './provider-compact-listing.dto';
 
 export class CompactListingDto {
   readonly id: string;
@@ -193,7 +194,7 @@ export class ApplicantApplicationOverviewPageDto extends ReadModelPageDto<Applic
 
 export class ProviderListingOverviewDto {
   constructor(
-    readonly listing: CompactListingDto,
+    readonly listing: ProviderCompactListingDto,
     readonly activeApplicationsCount: number,
     readonly waitingCount: number,
     readonly exitedApplicationsCount: number,

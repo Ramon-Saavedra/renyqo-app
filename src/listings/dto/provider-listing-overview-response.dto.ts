@@ -1,7 +1,9 @@
-import type { Listing } from '../../generated/prisma/client';
-import { ListingResponseDto } from './listing-response.dto';
+import {
+  ListingResponseDto,
+  type ListingWithImages,
+} from './listing-response.dto';
 
-export type ListingWithActiveApplicationsCount = Listing & {
+export type ListingWithActiveApplicationsCount = ListingWithImages & {
   _count: {
     applications: number;
   };

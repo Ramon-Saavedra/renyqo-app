@@ -1,4 +1,5 @@
 import { ListingCreation } from './listing-creation';
+import { currentMemberSelect } from '../member-presentation/current-member.contract';
 import {
   unitProviderOperations,
   UNIT_WORKSPACE_ID,
@@ -271,6 +272,7 @@ describe('ListingsService', () => {
           where: { workspaceId: UNIT_WORKSPACE_ID, status: { not: 'RETIRED' } },
           orderBy: [{ displayOrder: 'asc' }, { id: 'asc' }],
           include: {
+            responsibleMembership: { select: currentMemberSelect },
             _count: {
               select: {
                 applications: {
@@ -349,7 +351,10 @@ describe('ListingsService', () => {
 
       expect(prismaMock.listing.findFirst).toHaveBeenCalledWith({
         where: { id: LISTING_ID, workspaceId: UNIT_WORKSPACE_ID },
-        include: { images: { orderBy: { position: 'asc' } } },
+        include: {
+          images: { orderBy: { position: 'asc' } },
+          responsibleMembership: { select: currentMemberSelect },
+        },
       });
       expect(result).toEqual(listing);
     });

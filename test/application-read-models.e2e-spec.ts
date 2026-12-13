@@ -620,9 +620,33 @@ describe('Application read models E2E', () => {
       'coldRent',
       'id',
       'imageUrl',
+      'responsibleMember',
+      'responsibleMembershipId',
       'status',
       'title',
     ]);
+    const listing = await prisma.listing.findUniqueOrThrow({
+      where: { id: listingId },
+      include: {
+        responsibleMembership: {
+          select: {
+            id: true,
+            displayColor: true,
+            user: { select: { name: true } },
+          },
+        },
+      },
+    });
+    const responsible = listing.responsibleMembership;
+    expect(nested(item, 'listing')['responsibleMembershipId']).toBe(
+      responsible.id,
+    );
+    expect(nested(item, 'listing')['responsibleMember']).toEqual({
+      membershipId: responsible.id,
+      workspaceId: listing.workspaceId,
+      displayName: responsible.user.name.trim(),
+      colorId: responsible.displayColor,
+    });
   });
 
   it('returns max five ACTIVE applicants and recent exits in stable domain order', async () => {
