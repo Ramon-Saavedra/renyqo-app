@@ -38,6 +38,7 @@ import { ListingResponseMapper } from './listing-response.mapper';
 import { ListingCriteriaRevisionService } from '../eligibility/listing-criteria-revision.service';
 import { ApplicationEligibilityAssessmentService } from '../eligibility/application-eligibility-assessment.service';
 import { ListingCreation } from './listing-creation';
+import { currentMemberSelect } from '../member-presentation/current-member.contract';
 
 const PUBLISH_REQUIRED_FIELDS = [
   'title',
@@ -114,6 +115,7 @@ export class ListingsService {
           },
           orderBy: [{ displayOrder: 'asc' }, { id: 'asc' }],
           include: {
+            responsibleMembership: { select: currentMemberSelect },
             _count: {
               select: {
                 applications: { where: { status: ApplicationStatus.ACTIVE } },
@@ -139,7 +141,10 @@ export class ListingsService {
     return this.access.read(actor, 'listing.read', id, (tx) =>
       tx.listing.findUniqueOrThrow({
         where: { id, workspaceId: actor.workspaceId },
-        include: { images: { orderBy: { position: 'asc' } } },
+        include: {
+          images: { orderBy: { position: 'asc' } },
+          responsibleMembership: { select: currentMemberSelect },
+        },
       }),
     );
   }

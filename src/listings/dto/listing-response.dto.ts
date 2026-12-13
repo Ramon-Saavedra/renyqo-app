@@ -1,13 +1,25 @@
 import type { Listing, ListingImage } from '../../generated/prisma/client';
 import { ListingImageItemDto } from '../../listing-images/dto/listing-image-item.dto';
+import {
+  currentMemberIdentity,
+  currentMemberSelect,
+  type CurrentMemberIdentity,
+} from '../../member-presentation/current-member.contract';
+import type { Prisma } from '../../generated/prisma/client';
 
-export type ListingWithImages = Listing & { images?: ListingImage[] };
+export type ListingWithImages = Listing & {
+  images?: ListingImage[];
+  responsibleMembership?: Prisma.WorkspaceMembershipGetPayload<{
+    select: typeof currentMemberSelect;
+  }> | null;
+};
 
 export class ListingResponseDto {
   readonly id!: Listing['id'];
   readonly workspaceId!: Listing['workspaceId'];
   readonly createdByMembershipId!: Listing['createdByMembershipId'];
   readonly responsibleMembershipId!: Listing['responsibleMembershipId'];
+  declare readonly responsibleMember?: CurrentMemberIdentity | null;
   readonly revision!: Listing['revision'];
   readonly status!: Listing['status'];
   readonly city!: Listing['city'];
@@ -44,6 +56,18 @@ export class ListingResponseDto {
     listing: ListingWithImages,
     options: { exposeExactAddress?: boolean } = {},
   ) {
+    // Only the Provider resource read loads this relation. Commands retain their
+    // existing response shape; public listing DTOs use separate whitelists.
+    if ('responsibleMembership' in listing)
+      Object.assign(this, {
+        responsibleMember: currentMemberIdentity(
+          listing.responsibleMembership,
+          {
+            workspaceId: listing.workspaceId,
+            membershipId: listing.responsibleMembershipId,
+          },
+        ),
+      });
     Object.assign(this, {
       id: listing.id,
       workspaceId: listing.workspaceId,

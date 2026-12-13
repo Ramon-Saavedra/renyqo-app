@@ -1,4 +1,5 @@
 import type { Prisma } from '../generated/prisma/client';
+import { currentMemberSelect } from '../member-presentation/current-member.contract';
 
 export const compactListingSelect = {
   id: true,
@@ -6,6 +7,14 @@ export const compactListingSelect = {
   city: true,
   coldRent: true,
   status: true,
+} satisfies Prisma.ListingSelect;
+
+// Provider-only header selection. Shared/Applicant selections stay minimal.
+export const providerCompactListingSelect = {
+  ...compactListingSelect,
+  workspaceId: true,
+  responsibleMembershipId: true,
+  responsibleMembership: { select: currentMemberSelect },
 } satisfies Prisma.ListingSelect;
 
 export const readModelApplicationSelect = {

@@ -44,6 +44,7 @@ const decisionSelect = {
   outcome: true,
   reason: true,
   actorUserId: true,
+  actorSnapshot: true,
   decidedAt: true,
   previousDecisionId: true,
 } satisfies Prisma.VerificationDecisionSelect;

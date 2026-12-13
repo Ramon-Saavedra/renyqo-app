@@ -21,7 +21,6 @@ import {
 import { ApplicationWorkspaceQueryService } from './application-workspace-query.service';
 import { ReadModelPageQueryDto } from './dto/read-model-input.dto';
 import {
-  CompactListingDto,
   ProviderListingOverviewDto,
   ProviderListingApplicationOverviewDto,
   ProviderApplicationCardDto,
@@ -29,8 +28,9 @@ import {
   ReadModelPageDto,
   ReadModelPaginationDto,
 } from './dto/read-model-response.dto';
+import { ProviderCompactListingDto } from './dto/provider-compact-listing.dto';
 import {
-  compactListingSelect,
+  providerCompactListingSelect,
   providerApplicationSelect,
   readModelApplicationSelect,
 } from './read-model-select';
@@ -182,7 +182,7 @@ export class ProviderApplicationOverviewQueryService {
                 }
               : {}),
           },
-          select: { ...compactListingSelect, displayOrder: true },
+          select: { ...providerCompactListingSelect, displayOrder: true },
           orderBy: [{ displayOrder: 'asc' }, { id: 'asc' }],
           take: query.limit + 1,
         });
@@ -212,7 +212,7 @@ export class ProviderApplicationOverviewQueryService {
           const total = totals.get(row.id);
           if (!total) throw new Error('Missing listing summary');
           return new ProviderListingOverviewDto(
-            new CompactListingDto(row, images.get(row.id) ?? null),
+            new ProviderCompactListingDto(row, images.get(row.id) ?? null),
             total.active,
             total.waiting,
             total.exited,
@@ -263,7 +263,7 @@ export class ProviderApplicationOverviewQueryService {
         const asOf = this.workspace.clock.now();
         const listing = await tx.listing.findFirst({
           where: { id: listingId, ...providerListingWhere(context) },
-          select: compactListingSelect,
+          select: providerCompactListingSelect,
         });
         if (!listing) throw new NotFoundException('Listing not found');
         const images = await this.workspace.coverImages(tx, [listing.id]);
@@ -316,7 +316,10 @@ export class ProviderApplicationOverviewQueryService {
         return new ProviderListingApplicationOverviewDto(
           asOf,
           new ProviderListingOverviewDto(
-            new CompactListingDto(listing, images.get(listing.id) ?? null),
+            new ProviderCompactListingDto(
+              listing,
+              images.get(listing.id) ?? null,
+            ),
             totals.active,
             totals.waiting,
             totals.exited,
