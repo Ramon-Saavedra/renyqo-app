@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client';
 import type { AppendApplicationActivityInput } from '../applications/application-activity.service';
 import { notifiableActivity } from './notification.policy';
+import { ProviderRecipientResolver } from '../provider-delivery/provider-recipient-resolver';
 
 @Injectable()
 export class NotificationProducer {
+  constructor(private readonly providers: ProviderRecipientResolver) {}
   async activity(
     tx: Prisma.TransactionClient,
     sourceActivityId: string,
@@ -22,7 +24,12 @@ export class NotificationProducer {
       },
     });
     // Keep relation reads sequential on the caller's single pg transaction connection.
-    const recipients: { id: string; side: 'APPLICANT' | 'PROVIDER' }[] = [];
+    const recipients: {
+      id: string;
+      side: 'APPLICANT' | 'PROVIDER';
+      workspaceId?: string;
+      membershipId?: string;
+    }[] = [];
     if (input.visibility !== 'PROVIDER' && input.actorType !== 'APPLICANT') {
       const user = await tx.user.findUniqueOrThrow({
         where: { id: app.applicantId },
@@ -31,9 +38,41 @@ export class NotificationProducer {
       if (user.role === 'APPLICANT' && user.status === 'ACTIVE')
         recipients.push({ id: app.applicantId, side: 'APPLICANT' });
     }
-    // Provider delivery is deliberately disabled until authorization-aware team
-    // fan-out exists. Creator/responsible members are never fallback recipients.
+    if (input.visibility !== 'APPLICANT') {
+      const members = await this.providers.resolve(
+        tx,
+        { applicationId: app.id, id: sourceActivityId, type: 'activity' },
+        input.type.startsWith('VIEWING_') ? 'viewing.read' : 'application.read',
+      );
+      for (const member of members) {
+        if (member.userId === input.actorUserId) continue;
+        recipients.push({
+          id: member.userId,
+          side: 'PROVIDER',
+          workspaceId: member.workspaceId,
+          membershipId: member.membershipId,
+        });
+      }
+    }
+    if (recipients.length === 0) return;
     const m = input.metadata;
+    const notified = new Set(
+      input.type === 'VIEWING_CONSIDERATION_CHANGED' && m?.appointmentId
+        ? (
+            await tx.notification.findMany({
+              where: {
+                applicationId: app.id,
+                recipientId: {
+                  in: recipients.map((recipient) => recipient.id),
+                },
+                type: input.type,
+                appointmentId: m.appointmentId,
+              },
+              select: { recipientId: true },
+            })
+          ).map((row) => row.recipientId)
+        : [],
+    );
     const workflowId =
       m?.workflowId ??
       (
@@ -43,20 +82,7 @@ export class NotificationProducer {
         })
       )?.id;
     for (const recipient of recipients) {
-      if (
-        input.type === 'VIEWING_CONSIDERATION_CHANGED' &&
-        m?.appointmentId &&
-        (await tx.notification.findFirst({
-          where: {
-            applicationId: app.id,
-            recipientId: recipient.id,
-            type: input.type,
-            appointmentId: m.appointmentId,
-          },
-          select: { id: true },
-        }))
-      )
-        continue;
+      if (notified.has(recipient.id)) continue;
       await tx.notification.upsert({
         where: {
           sourceActivityId_recipientId: {
@@ -67,6 +93,8 @@ export class NotificationProducer {
         create: {
           recipientId: recipient.id,
           recipientSide: recipient.side,
+          workspaceId: recipient.workspaceId,
+          recipientMembershipId: recipient.membershipId,
           sourceActivityId,
           applicationId: app.id,
           listingId: app.listingId,

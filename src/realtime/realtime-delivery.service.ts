@@ -31,17 +31,34 @@ export class RealtimeDeliveryService implements OnModuleInit, OnModuleDestroy {
     if (signal.aborted) throw new Error('Realtime publication cancelled');
     if (!this.ready || this.connections.isStopped())
       throw new Error('Realtime transport unavailable');
-    const authorized = new Map(
-      (await this.router.routes(event)).map((route) => [
-        route.userId,
-        route.event,
-      ]),
-    );
+    const authorized = await this.router.routes(event);
     if (signal.aborted) throw new Error('Realtime publication cancelled');
     for (const { socket, identity } of connections) {
-      if (!authorized.has(identity.userId)) continue;
-      if (socket.connected)
-        socket.emit('domain-event', authorized.get(identity.userId)!);
+      if (
+        identity.sessionExpiresAt &&
+        identity.sessionExpiresAt.getTime() <= Date.now()
+      ) {
+        socket.disconnect(true);
+        continue;
+      }
+      for (const route of authorized) {
+        if (route.userId !== identity.userId) continue;
+        if (identity.role === 'PROVIDER') {
+          const bound = identity.providerScope,
+            current = route.providerScope;
+          if (
+            !bound ||
+            !current ||
+            bound.workspaceId !== current.workspaceId ||
+            bound.membershipId !== current.membershipId ||
+            bound.membershipRevision !== current.membershipRevision ||
+            bound.ownershipRevision !== current.ownershipRevision
+          )
+            continue;
+        } else if (route.providerScope) continue;
+        if (socket.connected && this.ready && !this.connections.isStopped())
+          socket.emit('domain-event', route.event);
+      }
     }
   }
   onModuleDestroy(): void {

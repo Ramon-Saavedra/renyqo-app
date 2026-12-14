@@ -29,7 +29,7 @@ export class ApplicationEventRouter {
       app.applicant.status === 'ACTIVE'
     )
       routes.push({ userId: app.applicantId, event });
-    // Provider team delivery remains disabled; no creator/responsible fallback.
+    // Workspace/member-authorized Provider routes are added by the shared router.
     return routes;
   }
 }

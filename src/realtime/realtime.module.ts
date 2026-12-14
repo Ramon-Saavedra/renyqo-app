@@ -11,12 +11,15 @@ import { RealtimeDeliveryService } from './realtime-delivery.service';
 import { RealtimeGateway } from './realtime.gateway';
 import { RealtimeOutboxPublisher } from './realtime-outbox.publisher';
 import { RealtimeSessionService } from './realtime-session.service';
+import { ProviderRealtimeScopeService } from './provider-realtime-scope.service';
+import { ProviderDeliveryModule } from '../provider-delivery/provider-delivery.module';
 
 @Module({
-  imports: [PrismaModule, SessionModule],
+  imports: [PrismaModule, SessionModule, ProviderDeliveryModule],
   providers: [
     RealtimeConfigService,
     RealtimeSessionService,
+    ProviderRealtimeScopeService,
     RealtimeConnectionsService,
     RealtimeAdmissionService,
     ConversationEventRouter,

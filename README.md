@@ -210,6 +210,7 @@ docker-compose.e2e.yml
 - [Application read models](docs/application-read-models.md)
 - [Application documents](docs/application-documents.md)
 - [Security](docs/security.md)
+- [Provider realtime fan-out and Task 05 contracts](docs/provider-realtime-fanout.md)
 - [Database](docs/database.md)
 
 ## Docker

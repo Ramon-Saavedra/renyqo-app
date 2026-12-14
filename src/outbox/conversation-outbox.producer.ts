@@ -13,6 +13,27 @@ import { OutboxWriter } from './outbox-writer.service';
 export class ConversationOutboxProducer {
   constructor(private readonly writer: OutboxWriter) {}
 
+  memberReviewChanged(
+    tx: Prisma.TransactionClient,
+    input: {
+      applicationId: string;
+      conversationId: string;
+      membershipId: string;
+      throughSequence: number;
+    },
+  ) {
+    return this.writer.append(tx, {
+      type: ConversationOutboxEventType.MEMBER_REVIEW_CHANGED,
+      applicationId: input.applicationId,
+      conversationId: input.conversationId,
+      occurredAt: new Date(),
+      payload: {
+        membershipId: input.membershipId,
+        throughSequence: input.throughSequence,
+      },
+    });
+  }
+
   messageCreated(
     tx: Prisma.TransactionClient,
     input: {

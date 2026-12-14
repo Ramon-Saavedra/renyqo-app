@@ -9,6 +9,7 @@ import type {
 } from '../listings/application-listing-access';
 import type { AuthorizationContext } from '../provider-authorization/domain/authorization.types';
 import { ApplicationOutboxProducer } from '../outbox/application-outbox.producer';
+import type { NotificationProducer } from '../notifications/notification-producer.service';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { ApplicationActivity, Prisma } from '../generated/prisma/client';
 import {
@@ -121,7 +122,7 @@ describe('ApplicationActivityService', () => {
       } as unknown as ApplicationOutboxProducer,
       {
         activity: jest.fn(() => Promise.resolve()),
-      },
+      } as unknown as NotificationProducer,
       {
         read: (
           _actor: ApplicationActor,
