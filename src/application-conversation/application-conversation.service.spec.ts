@@ -42,7 +42,13 @@ describe('ApplicationConversationService workflow state', () => {
   };
   const tx = {
     application: { findUnique: jest.fn() },
-    $queryRaw: jest.fn().mockResolvedValue([{ allowed: true }]),
+    $queryRaw: jest.fn().mockResolvedValue([
+      {
+        workspaceId: application.listing.workspaceId,
+        membershipId: application.listing.responsibleMembershipId,
+        role: 'AGENT',
+      },
+    ]),
   };
   const messages = {
     snapshot: jest.fn(),
@@ -53,7 +59,11 @@ describe('ApplicationConversationService workflow state', () => {
   const membership = {
     membershipId: '00000000-0000-4000-8000-000000000091',
   };
-  const outbox = { messageCreated: jest.fn(), readAdvanced: jest.fn() };
+  const outbox = {
+    messageCreated: jest.fn(),
+    readAdvanced: jest.fn(),
+    memberReviewChanged: jest.fn(),
+  };
   let service: ApplicationConversationService;
 
   beforeEach(async () => {
@@ -241,7 +251,7 @@ describe('ApplicationConversationService workflow state', () => {
     ['outsider', ConversationSide.APPLICANT],
   ])('denies ownership mismatch for %s/%s', async (userId, side) => {
     if (side === ConversationSide.PROVIDER) {
-      tx.$queryRaw.mockResolvedValueOnce([{ allowed: false }]);
+      tx.$queryRaw.mockResolvedValueOnce([]);
     }
     await expect(
       service.summary('application', unitActor(userId, side), side),
@@ -252,6 +262,7 @@ describe('ApplicationConversationService workflow state', () => {
   it('emits applicant read invalidation only when agency acknowledgement changes', async () => {
     messages.markProviderReadWithinTransaction.mockResolvedValue({
       markedCount: 0,
+      personalProgressed: true,
       personalThroughSequence: 1,
       personalAcknowledgedCount: 0,
     });
@@ -268,8 +279,10 @@ describe('ApplicationConversationService workflow state', () => {
       personalAcknowledgedCount: 0,
     });
     expect(outbox.readAdvanced).not.toHaveBeenCalled();
+    expect(outbox.memberReviewChanged).toHaveBeenCalledTimes(1);
     messages.markProviderReadWithinTransaction.mockResolvedValue({
       markedCount: 2,
+      personalProgressed: true,
       personalThroughSequence: 2,
       personalAcknowledgedCount: 2,
     });

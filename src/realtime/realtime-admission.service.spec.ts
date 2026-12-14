@@ -8,6 +8,7 @@ import {
 } from './realtime-admission.service';
 import type { RealtimeConfigService } from './realtime-config.service';
 import type { RealtimeConnectionsService } from './realtime-connections.service';
+import type { ProviderRealtimeScopeService } from './provider-realtime-scope.service';
 import {
   RealtimeSessionService,
   RealtimeUnauthenticatedError,
@@ -62,6 +63,7 @@ describe('Realtime handshake admission', () => {
       config(overrides),
       { authenticate } as unknown as RealtimeSessionService,
       { add } as unknown as RealtimeConnectionsService,
+      { bind: jest.fn() } as unknown as ProviderRealtimeScopeService,
     );
     const opts: {
       allowRequest?: typeof allow;

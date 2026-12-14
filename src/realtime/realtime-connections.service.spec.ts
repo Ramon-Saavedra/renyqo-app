@@ -3,6 +3,7 @@ import { RealtimeConfigService } from './realtime-config.service';
 import { RealtimeSessionService } from './realtime-session.service';
 import type { RealtimeSocket } from './realtime-socket';
 import { Role } from '../generated/prisma/enums';
+import type { ProviderRealtimeScopeService } from './provider-realtime-scope.service';
 
 describe('Realtime revocation when socket cleanup throws', () => {
   function socket(id: string) {
@@ -29,6 +30,9 @@ describe('Realtime revocation when socket cleanup throws', () => {
       {
         valid: jest.fn().mockResolvedValue(new Map()),
       } as unknown as RealtimeSessionService,
+      {
+        valid: jest.fn().mockResolvedValue(new Set()),
+      } as unknown as ProviderRealtimeScopeService,
     );
   });
   it('attempts every captured connection despite one failed disconnect', async () => {

@@ -429,14 +429,30 @@ describe('Viewing/lifecycle transactional invalidation and Socket.IO', () => {
       action: 'invite',
       body: { ...(await body(f)), ...schedule() },
     });
-    const applicantWaits = Promise.all([
+    const allWaits = Promise.all([
+      waitForDomainEvents(sockets[0], 2),
+      waitForDomainEvents(sockets[1], 2),
       waitForDomainEvents(sockets[2], 2),
       waitForDomainEvents(sockets[3], 2),
     ]);
     await publish(invitation.event);
     await publish(invitation.event);
-    await applicantWaits;
-    for (const rows of received.slice(0, 2)) expect(rows).toEqual([]);
+    await allWaits;
+    const authority = await context.providerContext(f.provider.userId);
+    for (const rows of received.slice(0, 2)) {
+      expect(rows).toEqual([
+        {
+          ...(received[2][0] as object),
+          workspaceId: authority.workspaceId,
+          membershipId: authority.membershipId,
+        },
+        {
+          ...(received[2][0] as object),
+          workspaceId: authority.workspaceId,
+          membershipId: authority.membershipId,
+        },
+      ]);
+    }
     for (const rows of received.slice(2, 4)) {
       expect(rows).toHaveLength(2);
       expect(rows[0]).toEqual(rows[1]);
@@ -454,12 +470,21 @@ describe('Viewing/lifecycle transactional invalidation and Socket.IO', () => {
       await context.providerActor(f.provider.userId),
     );
     const lifecycleWaits = Promise.all([
+      waitForDomainEvents(sockets[0], 1),
+      waitForDomainEvents(sockets[1], 1),
       waitForDomainEvents(sockets[2], 1),
       waitForDomainEvents(sockets[3], 1),
     ]);
     await publish(await lifecycleEvent(f));
     await lifecycleWaits;
-    for (const rows of received.slice(0, 2)) expect(rows).toEqual([]);
+    for (const rows of received.slice(0, 2))
+      expect(rows).toEqual([
+        {
+          ...(received[2][0] as object),
+          workspaceId: authority.workspaceId,
+          membershipId: authority.membershipId,
+        },
+      ]);
     for (const rows of received.slice(2, 4)) expect(rows).toHaveLength(1);
     expect(received[4]).toEqual([]);
     for (const socket of sockets) socket.disconnect();
@@ -585,9 +610,22 @@ describe('Viewing/lifecycle transactional invalidation and Socket.IO', () => {
       ).status,
     ).toBe('WAITING');
     const applicantWait = waitForDomainEvents(sockets[1], 1);
+    const listingWait = waitForDomainEvents(sockets[0], 1);
     await publish(invitation.event);
     await applicantWait;
-    expect(received[0]).toEqual([]);
+    await listingWait;
+    const authority = await context.providerContext(f.provider.userId);
+    const listingHint = {
+      eventId: invitation.event.id,
+      type: 'listing.applications.changed',
+      schemaVersion: 1,
+      occurredAt: invitation.event.occurredAt.toISOString(),
+      listingId: f.listing.id,
+      workspaceId: authority.workspaceId,
+      membershipId: authority.membershipId,
+      payload: {},
+    };
+    expect(received[0]).toEqual([listingHint]);
     expect(received[1][0]).toMatchObject({
       applicationId: f.application.id,
       type: VIEWING,
@@ -619,9 +657,11 @@ describe('Viewing/lifecycle transactional invalidation and Socket.IO', () => {
     received[0].length = 0;
     received[1].length = 0;
     const secondApplicant = waitForDomainEvents(sockets[1], 1);
+    const secondListing = waitForDomainEvents(sockets[0], 1);
     await publish(invitation.event);
     await secondApplicant;
-    expect(received[0]).toEqual([]);
+    await secondListing;
+    expect(received[0]).toEqual([listingHint]);
     expect(received[1][0]).toMatchObject({
       type: VIEWING,
       applicationId: f.application.id,
@@ -701,7 +741,7 @@ describe('Viewing/lifecycle transactional invalidation and Socket.IO', () => {
     });
     socket.disconnect();
   });
-  it('resolves current listing ownership at delivery and gives no event to the former owner', async () => {
+  it('delivers to the current workspace owner and excludes an unrelated Provider owner', async () => {
     const f = await fixture(),
       newOwner = await context.user(Role.PROVIDER);
     const invitation = await execute(f, 'provider', {
@@ -718,9 +758,19 @@ describe('Viewing/lifecycle transactional invalidation and Socket.IO', () => {
     const applicant = context.client(f.applicant.cookie);
     await connected(applicant);
     const applicantWait = waitForDomainEvents(applicant, 1);
+    const providerWait = waitForDomainEvents(oldSocket, 1);
     await publish(invitation.event);
     await applicantWait;
-    expect(old).toEqual([]);
+    const [applicantEvent] = await applicantWait;
+    await providerWait;
+    const authority = await context.providerContext(f.provider.userId);
+    expect(old).toEqual([
+      {
+        ...(applicantEvent as object),
+        workspaceId: authority.workspaceId,
+        membershipId: authority.membershipId,
+      },
+    ]);
     expect(current).toEqual([]);
     applicant.disconnect();
     oldSocket.disconnect();

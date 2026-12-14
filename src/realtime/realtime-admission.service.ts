@@ -8,6 +8,7 @@ import {
   RealtimeUnauthenticatedError,
 } from './realtime-session.service';
 import type { RealtimeNamespace } from './realtime-socket';
+import { ProviderRealtimeScopeService } from './provider-realtime-scope.service';
 
 export const REALTIME_AUTH_REQUIRED_CODE = 'AUTH_REQUIRED';
 
@@ -21,6 +22,7 @@ export class RealtimeAdmissionService {
     private readonly config: RealtimeConfigService,
     private readonly sessions: RealtimeSessionService,
     private readonly connections: RealtimeConnectionsService,
+    private readonly scopes: ProviderRealtimeScopeService,
   ) {}
 
   bind(namespace: RealtimeNamespace): void {
@@ -33,7 +35,11 @@ export class RealtimeAdmissionService {
     namespace.use((socket, next) => {
       void this.sessions
         .authenticate(socket.request.headers.cookie)
-        .then((identity) => this.connections.add(socket, identity))
+        .then(async (identity) => {
+          if (identity.role === 'PROVIDER')
+            await this.scopes.bind(identity, socket.handshake.auth.workspaceId);
+          return this.connections.add(socket, identity);
+        })
         .then(() => next())
         .catch((error: unknown) => {
           this.logger.warn({ signal: 'REALTIME_CONNECTION_REJECTED' });

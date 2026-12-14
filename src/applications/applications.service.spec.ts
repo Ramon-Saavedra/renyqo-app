@@ -200,11 +200,15 @@ describe('ApplicationsService', () => {
     );
     prismaMock.$queryRaw.mockImplementation((query, ...values: unknown[]) =>
       Promise.resolve(
-        Array.isArray(query) && query.join('').includes(' AS allowed')
+        Array.isArray(query) &&
+          query.join('').includes('AS "membershipId"') &&
+          values[0] === UNIT_WORKSPACE_ID &&
+          values[1] === PROVIDER_ID
           ? [
               {
-                allowed:
-                  values[0] === UNIT_WORKSPACE_ID && values[1] === PROVIDER_ID,
+                workspaceId: UNIT_WORKSPACE_ID,
+                membershipId: UNIT_MEMBERSHIP_ID,
+                role: 'OWNER',
               },
             ]
           : [],

@@ -629,6 +629,7 @@ describe('Durable viewing expiry, time boundaries and races (PostgreSQL)', () =>
       'application.viewing.changed',
     ]);
     const applicantWait = waitForDomainEvents(applicant, 2);
+    const providerWait = waitForDomainEvents(provider, 2);
     for (const event of events)
       await context.app.get(RealtimeOutboxPublisher).publish({
         eventId: event.id,
@@ -640,7 +641,15 @@ describe('Durable viewing expiry, time boundaries and races (PostgreSQL)', () =>
         payload: event.payload,
       });
     await applicantWait;
-    expect(providerEvents).toHaveLength(0);
+    await providerWait;
+    const authority = await context.providerContext(f.provider.userId);
+    expect(providerEvents).toEqual(
+      applicantEvents.map((event) => ({
+        ...(event as object),
+        workspaceId: authority.workspaceId,
+        membershipId: authority.membershipId,
+      })),
+    );
     expect(applicantEvents).toHaveLength(2);
     expect(JSON.stringify(providerEvents)).not.toMatch(
       /POST_VIEWING_RESPONSE_EXPIRED|status|interestState|message/,
