@@ -6,6 +6,7 @@ export const ConversationOutboxEventType = {
   MESSAGE_CREATED: 'conversation.message.created',
   REPLY_PERMISSION_CHANGED: 'conversation.reply-permission.changed',
   READ_ADVANCED: 'conversation.read.advanced',
+  MEMBER_REVIEW_CHANGED: 'conversation.member-review.changed',
 } as const;
 
 export type ConversationOutboxEventType =
@@ -27,6 +28,7 @@ export type ConversationReadAdvancedPayload = {
 };
 
 export type ConversationOutboxPayload =
+  | { readonly membershipId: string; readonly throughSequence: number }
   | ConversationMessageCreatedPayload
   | ConversationReplyPermissionChangedPayload
   | ConversationReadAdvancedPayload;

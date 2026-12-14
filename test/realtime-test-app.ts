@@ -95,6 +95,7 @@ export async function realtimeTestApp(
   const url = await app.getUrl();
   const prisma = app.get(PrismaService);
   const sockets: Socket[] = [];
+  const providerSocketScopes = new Map<string, string>();
 
   async function sessionFor(userId: string) {
     const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
@@ -116,7 +117,16 @@ export async function realtimeTestApp(
     await prisma.sessionAuthGrant.create({
       data: { sid: id, userId, authVersion: user.authVersion },
     });
-    return { id, cookie: `sid=${encodeURIComponent(`s:${sign(id, secret)}`)}` };
+    const cookie = `sid=${encodeURIComponent(`s:${sign(id, secret)}`)}`;
+    const member =
+      user.role === Role.PROVIDER
+        ? await prisma.workspaceMembership.findFirst({
+            where: { userId, status: 'ACTIVE' },
+            select: { workspaceId: true },
+          })
+        : null;
+    if (member) providerSocketScopes.set(cookie, member.workspaceId);
+    return { id, cookie, workspaceId: member?.workspaceId };
   }
   async function user(role: Role = Role.APPLICANT) {
     const row = await prisma.user.create({
@@ -161,7 +171,10 @@ export async function realtimeTestApp(
       reconnection: false,
       autoConnect: false,
       timeout: 2000,
-      auth,
+      auth:
+        cookie && providerSocketScopes.has(cookie)
+          ? { workspaceId: providerSocketScopes.get(cookie), ...auth }
+          : auth,
       extraHeaders: {
         ...(cookie ? { Cookie: cookie } : {}),
         ...(origin ? { Origin: origin } : {}),

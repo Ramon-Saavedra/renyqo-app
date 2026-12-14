@@ -267,6 +267,13 @@ export class ApplicationConversationService {
               markedCount: acknowledged.markedCount,
             });
           }
+          if (acknowledged.personalProgressed)
+            await this.outbox.memberReviewChanged(tx, {
+              applicationId,
+              conversationId: application.conversation.id,
+              membershipId: context.membershipId,
+              throughSequence: acknowledged.personalThroughSequence,
+            });
           return new MarkConversationReadResponseDto(acknowledged.markedCount, {
             throughSequence: acknowledged.personalThroughSequence,
             acknowledgedCount: acknowledged.personalAcknowledgedCount,

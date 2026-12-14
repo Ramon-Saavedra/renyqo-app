@@ -19,6 +19,7 @@ import {
 } from './audit-migrations.fixture';
 import { installTenantContext } from '../src/provider-tenancy/tenant-context';
 import { messagingMigrations } from './messaging-migrations.fixture';
+import { providerDeliveryMigrations } from './provider-delivery-migrations.fixture';
 import {
   seedEntitlementTestCatalog,
   assignEntitlementTestPlan,
@@ -86,6 +87,7 @@ export class ListingWorkspaceFixture extends TenantFixture {
       ...auditLifecycleMigrations,
       ...auditVerificationMigrations,
       ...messagingMigrations,
+      ...providerDeliveryMigrations,
     ]) {
       if (name === messagingMigrations[0]) await beforeMessaging?.();
       try {

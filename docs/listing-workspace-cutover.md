@@ -30,7 +30,7 @@ The expiry worker has a separate explicit SYSTEM purpose for a canonical pending
 
 ListingImage does not receive RLS in this release. Provider operations authorize the parent Listing before external work and again before mutation, and constrain every image selector to `image.listingId = authorizedListing.id`. Public media comes only from the public projection; applicant media comes through the owned-Application adapter. There is no independent HTTP image-ID authority.
 
-Provider notification/realtime recipients are disabled until team fan-out. Creator/responsible membership is never a recipient fallback. Independently authorized applicant delivery remains enabled.
+Phase 4.5.12 now resolves Provider notification/realtime recipients through current membership, capability and resource authorization; see [Provider fan-out](provider-realtime-fanout.md). Creator/responsible attribution is never a recipient fallback. Independently authorized Applicant delivery remains enabled.
 
 ## Workspace discovery
 

@@ -4,9 +4,17 @@ The single API instance exposes one Socket.IO namespace, `/realtime`, using WebS
 
 The server emits only `domain-event` notifications. Clients cannot join rooms, send messages, acknowledge reads or execute other domain commands over sockets. Any application event sent by a client disconnects it. Only the server assigns `user:{userId}` rooms; application/listing rooms do not exist.
 
+Phase 4.5.12 adds authorized Provider team delivery using the same transport.
+Provider handshakes require an explicit `auth.workspaceId`; the server resolves
+membership and revisions from the authenticated session. Other client identity
+fields remain ignored. Provider bindings are rechecked in batches, and workspace
+switching requires reconnecting. Applicant handshakes remain unchanged. See
+[Provider fan-out](provider-realtime-fanout.md) for the event matrix, personal
+review signal, notification context, consistency window and Task 05 contracts.
+
 ## Identity and validity
 
-Socket admission requires the exact origin of `FRONTEND_URL`. A missing origin, another origin, disabled realtime, the handshake rate limit, and the new-IP admission cap are rejected before the namespace connects. Session authentication runs in namespace middleware, before any room join. Missing, unsigned, expired, deleted, inactive, and unsupported-role sessions fail closed with Socket.IO connect error data `{ "code": "AUTH_REQUIRED" }`. Connection caps and session-lookup failures use a generic connect error and do not set that code. A joined PostgreSQL lookup resolves the stored Passport identity, session expiry, current role and active account. Client auth fields are ignored. The default namespace rejects connections.
+Socket admission requires the exact origin of `FRONTEND_URL`. A missing origin, another origin, disabled realtime, the handshake rate limit, and the new-IP admission cap are rejected before the namespace connects. Session authentication runs in namespace middleware, before any room join. Missing, unsigned, expired, deleted, inactive, and unsupported-role sessions fail closed with Socket.IO connect error data `{ "code": "AUTH_REQUIRED" }`. Connection caps and session-lookup failures use a generic connect error and do not set that code. A joined PostgreSQL lookup resolves the stored Passport identity, session expiry, current role and active account. Provider handshakes accept only a candidate `auth.workspaceId`; the server validates current membership and binds its canonical identity and revisions. Other client auth fields supply no authority. Applicant authentication remains cookie-only. The default namespace rejects connections.
 
 HTTP session middleware and socket signature verification share the same session infrastructure and secret. Sockets never run session-saving/touching middleware, so connection/revalidation/heartbeats do not create or extend login sessions. Existing login session regeneration and HTTP CSRF protection remain unchanged.
 
@@ -26,7 +34,7 @@ The allowlisted envelope contains `eventId`, `type`, `schemaVersion`, ISO `occur
 | `conversation.reply-permission.changed` | `enabled`                                      |
 | `conversation.read.advanced`            | `readerSide`, `throughSequence`, `markedCount` |
 
-Additional input payload fields are stripped. Unsupported versions/types and malformed required fields fail publication. No bodies, profiles, document content, cookie/session identifiers or storage metadata are logged or sent. Rejection logs use fixed signals; publisher errors are sanitized before the outbox records them.
+Additional conversation input payload fields are stripped. Unsupported versions/types and malformed required fields fail publication. Provider-only personal review uses `conversation.member-review.changed` with `membershipId` and `throughSequence`; only that membership receives it. Provider envelopes add their own workspace/member references; Applicant envelopes do not. No bodies, profiles, document content, cookie/session identifiers or storage metadata are logged or sent. Rejection logs use fixed signals; publisher errors are sanitized before the outbox records them.
 
 ## Recovery and failures
 

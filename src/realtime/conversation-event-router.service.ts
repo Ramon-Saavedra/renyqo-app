@@ -10,7 +10,7 @@ export class ConversationEventRouter {
     const rows = await this.prisma.$queryRaw<{ user_id: string }[]>`
       SELECT * FROM resolve_conversation_delivery(${event.eventId}::uuid,
         ${event.applicationId}::uuid,${event.conversationId}::uuid,${event.type})`;
-    // Provider team delivery is deliberately disabled until its assigned phase.
+    // Applicant boundary remains independent; Provider routes are added centrally.
     return rows.map((row) => row.user_id);
   }
 }

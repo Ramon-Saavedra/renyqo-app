@@ -1,4 +1,5 @@
 import type { Prisma } from '../generated/prisma/client';
+import { assertProviderDeliveryRuntime } from '../provider-delivery/provider-delivery-runtime-verifier';
 import { assertRestrictedWorkspaceRuntime } from './runtime-role-verifier';
 import grantMatrix from './application-runtime-grants.json';
 import { assertAuditRuntime } from '../audit/persistence/audit-runtime-verifier';
@@ -107,4 +108,5 @@ export async function assertApplicationRuntime(
   await assertAuditRuntime(db);
   await assertDocumentApiRole(db);
   await assertMessagingRuntime(db);
+  await assertProviderDeliveryRuntime(db);
 }

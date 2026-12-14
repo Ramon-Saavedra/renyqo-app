@@ -6,6 +6,7 @@ export type ProviderReadProgress = {
 };
 
 export type ProviderReadAcknowledgement = {
+  personalProgressed: boolean;
   markedCount: number;
   personalThroughSequence: number;
   personalAcknowledgedCount: number;
@@ -54,6 +55,7 @@ export async function acknowledgeProviderMessages(
       marked_count: number;
       personal_through_sequence: number;
       personal_acknowledged_count: number;
+      personal_progressed: boolean;
     }[]
   >`
     WITH previous AS (
@@ -88,6 +90,7 @@ export async function acknowledgeProviderMessages(
         AND ${throughSequence}>previous.through_sequence
     )
     SELECT
+      EXISTS(SELECT FROM progressed) AS personal_progressed,
       (SELECT count(*)::int FROM acked) AS marked_count,
       GREATEST((SELECT through_sequence FROM previous),${throughSequence})
         AS personal_through_sequence,
@@ -95,6 +98,7 @@ export async function acknowledgeProviderMessages(
         AS personal_acknowledged_count`;
   if (!row) throw new Error('Provider read acknowledgement returned no result');
   return {
+    personalProgressed: row.personal_progressed,
     markedCount: Number(row.marked_count),
     personalThroughSequence: Number(row.personal_through_sequence),
     personalAcknowledgedCount: Number(row.personal_acknowledged_count),

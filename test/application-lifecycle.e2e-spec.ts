@@ -3518,11 +3518,17 @@ describe('Application Lifecycle E2E', () => {
           },
         }),
       ).toBe(1);
-      expect(
-        await getPrisma().notification.count({
-          where: { applicationId: f.waiting[0].id },
-        }),
-      ).toBe(1);
+      const notifications = await getPrisma().notification.findMany({
+        where: { applicationId: f.waiting[0].id },
+        select: { recipientId: true, recipientSide: true },
+      });
+      expect(notifications).toHaveLength(2);
+      expect(notifications).toEqual(
+        expect.arrayContaining([
+          { recipientId: f.provider.id, recipientSide: 'PROVIDER' },
+          { recipientId: f.waiting[0].applicantId, recipientSide: 'APPLICANT' },
+        ]),
+      );
       expect(
         await getPrisma().outboxEvent.count({
           where: {
