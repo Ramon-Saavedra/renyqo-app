@@ -63,7 +63,7 @@ The resolver returns only the current active Applicant recipient. Session checks
 and routing revalidation still precede emission. Events contain no sender
 snapshots or message bodies. Missing/mismatched events have no recipients;
 database failures propagate to the existing sanitized publication retry path.
-Provider team fan-out remains disabled until Phase 4.5.12.
+Provider team fan-out is implemented by [Phase 4.5.12](provider-realtime-fanout.md), independently of this Applicant-only SQL resolver.
 
 Ordinary messages and sender snapshots remain domain evidence. ApplicationActivity
 and transactional Outbox keep their responsibilities; no per-message canonical
@@ -155,7 +155,7 @@ rows do not keep that access alive. Dormant membership and ownership workflows
 stay inactive.
 
 Provider team fan-out, recipient resolution and personal invalidation delivery
-remain Phase 4.5.12. The compatible seam is the existing Applicant
+are implemented in [Phase 4.5.12](provider-realtime-fanout.md). The compatible seam remains the existing Applicant
 `conversation.read.advanced` payload (`readerSide`, `throughSequence`,
 `markedCount`), emitted only when agency `readAt` changes. It carries no member
 identity and no message body. A later phase can add a provider-only signal

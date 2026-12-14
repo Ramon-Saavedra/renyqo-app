@@ -61,6 +61,9 @@ describe('Shared Prisma startup boundary', () => {
         expect.stringContaining(
           'resolve_conversation_delivery(uuid,uuid,uuid,text)',
         ),
+        expect.stringContaining(
+          'resolve_provider_delivery(uuid,uuid,text,uuid)',
+        ),
       ]);
       expect(query.mock.invocationCallOrder[0]).toBeGreaterThan(
         connect.mock.invocationCallOrder[0],

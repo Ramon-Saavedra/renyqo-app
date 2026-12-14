@@ -539,6 +539,7 @@ model ProviderWorkspace {
 }
 
 model WorkspaceMembership {
+  notifications Notification[] @relation("NotificationRecipientMembership")
   createdInvitations WorkspaceInvitation[] @relation("InvitationIssuer")
   acceptedInvitations WorkspaceInvitation[] @relation("InvitationAcceptedMember")
   id           String                    @id @default(uuid()) @db.Uuid
@@ -655,6 +656,7 @@ model PasswordResetToken {
 }
 
 model Listing {
+  scopedNotifications Notification[] @relation("NotificationListingScope")
   predecessorListingId String? @map("predecessor_listing_id") @db.Uuid
   predecessorListing Listing? @relation("ListingCampaign", fields:[predecessorListingId,workspaceId], references:[id,workspaceId], onDelete:Restrict, onUpdate:Restrict,map:"listing_predecessor_tenant")
   successorListings Listing[] @relation("ListingCampaign")
@@ -1088,6 +1090,10 @@ model ApplicationActivity {
 }
 
 model Notification {
+  workspaceId String? @map("workspace_id") @db.Uuid
+  recipientMembershipId String? @map("recipient_membership_id") @db.Uuid
+  recipientMembership WorkspaceMembership? @relation("NotificationRecipientMembership", fields: [recipientMembershipId, workspaceId], references: [id, workspaceId], onDelete: Restrict, onUpdate: Restrict, map: "notification_member_scope")
+  scopedListing Listing? @relation("NotificationListingScope", fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: Restrict, onUpdate: Restrict, map: "notification_listing_scope")
   id String @id @default(uuid()) @db.Uuid
   recipientId String @map("recipient_id") @db.Uuid
   recipientSide ViewingParticipantSide @map("recipient_side")
@@ -1111,6 +1117,7 @@ model Notification {
   @@index([recipientId, readAt])
   @@index([expiresAt])
   @@map("notifications")
+  @@index([workspaceId, recipientMembershipId, createdAt, id], map: "notifications_member_context")
 }
 
 model ApplicationConversation {

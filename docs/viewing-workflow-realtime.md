@@ -50,11 +50,11 @@ The additive migration makes `conversation_id` nullable, adds a nullable unique 
 
 ## Authorization and privacy
 
-Phase 4.5.5 disables provider notification/realtime recipients until team fan-out is implemented. Neither Listing creator nor responsible member is a provider-recipient fallback. Independently authorized applicant routing and its final current User/session/application checks remain enabled; all eligible applicant tabs receive the appropriate event. Listing workspace ownership is immutable, and responsibility does not grant authority independently of current membership. Events with missing/mismatched resource relationships are dropped.
+[Phase 4.5.12](provider-realtime-fanout.md) enables individually authorized Provider recipients through current workspace membership, capabilities and listing participation. Listing creator is never a recipient fallback. Independently authorized Applicant routing and its final current User/session/application checks remain enabled; all eligible Applicant tabs receive the appropriate event. Listing workspace ownership is immutable, and responsibility does not grant authority independently of current membership. Events with missing/mismatched resource relationships are dropped.
 
 Rejecting/restoring never marks messages read, deletes unread state or changes stored reply settings. Existing HTTP policy determines effective chat/reply availability and unread relevance; lifecycle invalidation causes those reads to run again. Restored unread messages can therefore reappear.
 
-Cross-workspace Listing transfer is not supported. Workspace OWNER changes and explicit Listing reassignment do not enable provider delivery or silently reparent historical evidence. A database authorization check and socket emission cannot be globally atomic; HTTP authorization remains mandatory on every read/command and reconnect/focus refetch repairs missed hints.
+Cross-workspace Listing transfer is not supported. Workspace OWNER changes and explicit Listing reassignment require current authority to be revalidated and never silently reparent historical evidence. A database authorization check and socket emission cannot be globally atomic; HTTP authorization remains mandatory on every read/command and reconnect/focus refetch repairs missed hints.
 
 ## Frontend integration and recovery
 

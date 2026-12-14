@@ -1,5 +1,7 @@
 import type { Prisma } from '../generated/prisma/client';
 import type { AppendApplicationActivityInput } from '../applications/application-activity.service';
+import type { AuthorizationContext } from '../provider-authorization/domain/authorization.types';
+import { providerApplicationVisibility } from '../applications/application-process.policy';
 
 /** Deliberate product allowlist. Internal closure/reschedule entries are not inbox items. */
 const types = new Set([
@@ -52,7 +54,18 @@ export function notifiableActivity(input: AppendApplicationActivityInput) {
 export function visibleNotifications(
   userId: string,
   now: Date,
+  context?: AuthorizationContext,
 ): Prisma.NotificationWhereInput {
+  if (context)
+    return {
+      recipientId: context.userId,
+      recipientSide: 'PROVIDER',
+      workspaceId: context.workspaceId,
+      recipientMembershipId: context.membershipId,
+      expiresAt: { gt: now },
+      recipient: { status: 'ACTIVE', role: 'PROVIDER' },
+      application: providerApplicationVisibility(context),
+    };
   return {
     recipientId: userId,
     expiresAt: { gt: now },

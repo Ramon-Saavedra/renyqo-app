@@ -5,6 +5,10 @@ import {
   type RealtimeIdentity,
 } from './realtime-session.service';
 import { type RealtimeSocket, userRoom } from './realtime-socket';
+import {
+  ProviderRealtimeScopeService,
+  providerScopeKey,
+} from './provider-realtime-scope.service';
 
 type Connection = { socket: RealtimeSocket; identity: RealtimeIdentity };
 
@@ -19,6 +23,7 @@ export class RealtimeConnectionsService implements OnModuleDestroy {
   constructor(
     private readonly config: RealtimeConfigService,
     private readonly sessions: RealtimeSessionService,
+    private readonly scopes: ProviderRealtimeScopeService,
   ) {}
 
   async add(socket: RealtimeSocket, identity: RealtimeIdentity): Promise<void> {
@@ -78,11 +83,19 @@ export class RealtimeConnectionsService implements OnModuleDestroy {
     const valid = await this.sessions.valid(
       candidates.map((entry) => entry.identity.sessionId),
     );
+    const providerValid = await this.scopes.valid(
+      candidates
+        .filter((entry) => valid.has(entry.identity.sessionId))
+        .map((entry) => entry.identity),
+    );
     return candidates.filter((entry) => {
       const identity = valid.get(entry.identity.sessionId);
       const allowed =
         identity?.userId === entry.identity.userId &&
-        identity.role === entry.identity.role;
+        identity.role === entry.identity.role &&
+        identity.authVersion === entry.identity.authVersion &&
+        (identity.role !== 'PROVIDER' ||
+          providerValid.has(providerScopeKey(entry.identity)));
       if (!allowed) {
         try {
           entry.socket.disconnect(true);
@@ -90,6 +103,8 @@ export class RealtimeConnectionsService implements OnModuleDestroy {
           this.logger.warn({ signal: 'REALTIME_DISCONNECT_FAILED' });
         }
       }
+      if (allowed && identity?.sessionExpiresAt)
+        entry.identity.sessionExpiresAt = identity.sessionExpiresAt;
       return allowed && entry.socket.connected && !this.stopped;
     });
   }

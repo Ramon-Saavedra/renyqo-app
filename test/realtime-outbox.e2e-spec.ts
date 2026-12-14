@@ -66,7 +66,7 @@ describe('Realtime conversation delivery', () => {
     return { provider, applicant, event, messageId };
   }
 
-  it('delivers allowlisted metadata to owners only; duplicates preserve eventId', async () => {
+  it('delivers allowlisted metadata to authorized audiences; duplicates preserve eventId', async () => {
     const { provider, applicant, event, messageId } = await fixture();
     const foreign = await context.user(Role.PROVIDER);
     const providerSocket = context.client(provider.cookie);
@@ -86,6 +86,7 @@ describe('Realtime conversation delivery', () => {
       connected(foreignSocket),
     ]);
     const applicantEvents = waitForDomainEvents(applicantSocket, 2);
+    const expectedProviderEvents = waitForDomainEvents(providerSocket, 2);
     await publisher.publish(event);
     await publisher.publish(event);
     const expected = {
@@ -100,7 +101,14 @@ describe('Realtime conversation delivery', () => {
         messageSequence: 1,
       },
     };
-    expect(providerEvents).toEqual([]);
+    const member = await context.prisma.workspaceMembership.findFirstOrThrow({
+      where: { userId: provider.userId, status: 'ACTIVE' },
+    });
+    expect(await expectedProviderEvents).toEqual([
+      { ...expected, workspaceId: member.workspaceId, membershipId: member.id },
+      { ...expected, workspaceId: member.workspaceId, membershipId: member.id },
+    ]);
+    expect(providerEvents).toHaveLength(2);
     expect(await applicantEvents).toEqual([expected, expected]);
     expect(foreignEvents).toEqual([]);
     for (const socket of [providerSocket, applicantSocket, foreignSocket])

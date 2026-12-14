@@ -3,11 +3,15 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Role } from '../generated/prisma/enums';
 import { SessionInfrastructureService } from '../auth/session/session-infrastructure.service';
 import { withRealtimeDeadline } from './realtime-deadline';
+import type { ProviderSocketScope } from './provider-realtime-scope.service';
 
 export type RealtimeIdentity = {
   sessionId: string;
   userId: string;
   role: Role;
+  authVersion?: number;
+  sessionExpiresAt?: Date;
+  providerScope?: ProviderSocketScope;
 };
 
 export class RealtimeUnauthenticatedError extends Error {
@@ -51,7 +55,8 @@ export class RealtimeSessionService {
     ) {
       if (signal.aborted) throw new Error('Session lookup cancelled');
       const rows = await this.prisma.$queryRaw<RealtimeIdentity[]>`
-        SELECT s.sid AS "sessionId", u.id AS "userId", UPPER(u.role::text) AS role
+        SELECT s.sid AS "sessionId", u.id AS "userId", UPPER(u.role::text) AS role,
+          u.auth_version AS "authVersion", s.expire AS "sessionExpiresAt"
         FROM user_sessions s JOIN users u
           ON u.id::text = s.sess->'passport'->'user'->>'id'
         JOIN session_auth_grants g ON g.sid = s.sid AND g.user_id = u.id

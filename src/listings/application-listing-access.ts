@@ -1,4 +1,5 @@
 import { auditsApplicationLifecycle } from '../applications/application-audit-operations';
+import { assertProviderApplicationResultScope } from '../provider-authorization/application-result-scope';
 import { randomUUID } from 'node:crypto';
 import {
   auditsDocumentMutation,
@@ -9,17 +10,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  providerApplicationIsVisible,
-  providerApplicationVisibility,
-} from '../applications/application-process.policy';
+import { providerApplicationIsVisible } from '../applications/application-process.policy';
 import type { Prisma } from '../generated/prisma/client';
 import type { HumanAuthority } from '../provider-authorization/domain/authorization.types';
 import type { AuthorizationContext } from '../provider-authorization/domain/authorization.types';
 import type { ProviderOperation } from '../provider-authorization/operations/provider-operation';
 import {
   ProviderListingAccess,
-  providerListingWhere,
   type ProviderActor,
 } from '../provider-authorization/provider-listing-access';
 import {
@@ -68,36 +65,13 @@ export class ApplicationListingAccess {
     if (audience === 'applicant') return this.assertActor(actor, audience);
     if (!('authority' in actor))
       throw new ForbiddenException('Explicit provider context required');
-    const references = applications.map((row) => ({ ...row }));
-    const ids = [...new Set(references.map((row) => row.applicationId))];
-    const listings = [
-      ...new Set([...listingIds, ...references.map((row) => row.listingId)]),
-    ];
-    await this.provider.read(actor, action, undefined, async (tx, context) => {
-      if (
-        listings.length &&
-        (await tx.listing.count({
-          where: { id: { in: listings }, ...providerListingWhere(context) },
-        })) !== listings.length
-      )
-        throw new NotFoundException('Listing not found');
-      const rows = ids.length
-        ? await tx.application.findMany({
-            where: {
-              id: { in: ids },
-              ...providerApplicationVisibility(context),
-            },
-            select: { id: true, listingId: true },
-          })
-        : [];
-      const current = new Map(rows.map((row) => [row.id, row.listingId]));
-      if (
-        references.some(
-          (row) => current.get(row.applicationId) !== row.listingId,
-        )
-      )
-        throw new NotFoundException('Application not found');
-    });
+    await assertProviderApplicationResultScope(
+      this.provider,
+      actor,
+      applications,
+      listingIds,
+      action,
+    );
   }
 
   read<T>(

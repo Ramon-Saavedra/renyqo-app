@@ -2,6 +2,10 @@ import { ConversationSide } from '../generated/prisma/enums';
 import type { OutboxPublishEvent } from '../outbox/outbox-publisher';
 
 type Payloads = {
+  'conversation.member-review.changed': {
+    membershipId: string;
+    throughSequence: number;
+  };
   'conversation.message.created': {
     messageId: string;
     messageSequence: number;
@@ -46,6 +50,8 @@ export type ListingApplicationInvalidation = {
   payload: Record<string, never>;
 };
 export type NotificationRealtimeEvent = {
+  workspaceId?: string;
+  membershipId?: string;
   eventId: string;
   type: 'notifications.changed';
   schemaVersion: 1;
@@ -107,7 +113,14 @@ export function realtimeEvent(event: OutboxPublishEvent): RealtimeEvent {
       event.applicationId !== null ||
       event.conversationId !== null ||
       !uuid(event.userId) ||
-      Object.keys(payload).length
+      Object.keys(payload).some(
+        (k) => !['workspaceId', 'membershipId'].includes(k),
+      ) ||
+      (Object.keys(payload).length > 0 &&
+        (!('workspaceId' in payload) ||
+          !uuid(payload.workspaceId) ||
+          !('membershipId' in payload) ||
+          !uuid(payload.membershipId)))
     )
       throw new Error('Invalid notification invalidation scope');
     return {
@@ -116,6 +129,12 @@ export function realtimeEvent(event: OutboxPublishEvent): RealtimeEvent {
       schemaVersion: 1,
       occurredAt: event.occurredAt.toISOString(),
       userId: event.userId,
+      ...('workspaceId' in payload && 'membershipId' in payload
+        ? {
+            workspaceId: payload.workspaceId as string,
+            membershipId: payload.membershipId as string,
+          }
+        : {}),
       payload: {},
     };
   }
@@ -174,6 +193,22 @@ export function realtimeEvent(event: OutboxPublishEvent): RealtimeEvent {
     conversationId: event.conversationId,
   };
   switch (event.type) {
+    case 'conversation.member-review.changed':
+      if (
+        'membershipId' in payload &&
+        uuid(payload.membershipId) &&
+        'throughSequence' in payload &&
+        positive(payload.throughSequence)
+      )
+        return {
+          ...base,
+          type: event.type,
+          payload: {
+            membershipId: payload.membershipId,
+            throughSequence: payload.throughSequence,
+          },
+        };
+      break;
     case 'conversation.message.created':
       if (
         'messageId' in payload &&

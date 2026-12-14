@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import request from 'supertest';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { AppModule } from '../src/app.module';
 import { EmailService } from '../src/email/email.service';
@@ -28,7 +29,7 @@ export class InvitationFixture {
     resend: process.env['INVITATION_RESEND_COOLDOWN_SECONDS'],
     verify: process.env['EMAIL_VERIFICATION_COOLDOWN_SECONDS'],
   };
-  async start() {
+  async start(config?: Record<string, unknown>) {
     await this.db.start();
     this.w = await this.db.organization();
     await this.db.prisma.user.update({
@@ -40,7 +41,7 @@ export class InvitationFixture {
       'invitation-e2e-session-secret-at-least-thirty-two-characters';
     process.env['INVITATION_RESEND_COOLDOWN_SECONDS'] = '0';
     process.env['EMAIL_VERIFICATION_COOLDOWN_SECONDS'] = '0';
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    const builder = Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
       .useValue(
         prismaServiceWithSharedPool(
@@ -50,8 +51,12 @@ export class InvitationFixture {
         ),
       )
       .overrideProvider(EmailService)
-      .useValue(this.transport)
-      .compile();
+      .useValue(this.transport);
+    if (config)
+      builder
+        .overrideProvider(ConfigService)
+        .useValue(new ConfigService({ ...process.env, ...config }));
+    const module = await builder.compile();
     this.app = module.createNestApplication();
     this.app.setGlobalPrefix('api/v1');
     this.app.useGlobalPipes(
