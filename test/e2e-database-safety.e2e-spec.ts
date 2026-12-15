@@ -1,5 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
-import { assertSafeE2EDatabaseUrl } from './e2e-database-safety';
+import {
+  assertDedicatedE2EDatabase,
+  assertSafeE2EDatabaseUrl,
+} from './e2e-database-safety';
 
 describe('E2E database safety', () => {
   it('rejects renyqo_dev', () => {
@@ -46,6 +49,24 @@ describe('E2E database safety', () => {
     expect(() =>
       assertSafeE2EDatabaseUrl(
         'postgresql://renyqo:renyqo_dev@localhost:5434/RENYQO_E2E',
+      ),
+    ).not.toThrow();
+  });
+
+  it('rejects an E2E name on the development server', () => {
+    expect(() =>
+      assertDedicatedE2EDatabase(
+        'postgresql://renyqo:renyqo_dev@127.0.0.1:5433/renyqo_e2e',
+        ['postgresql://renyqo:renyqo_dev@localhost:5433/renyqo_dev'],
+      ),
+    ).toThrow('different server endpoint');
+  });
+
+  it('accepts the dedicated E2E server beside development', () => {
+    expect(() =>
+      assertDedicatedE2EDatabase(
+        'postgresql://renyqo:renyqo_dev@localhost:5434/renyqo_e2e',
+        ['postgresql://renyqo:renyqo_dev@localhost:5433/renyqo_dev'],
       ),
     ).not.toThrow();
   });

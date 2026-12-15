@@ -30,6 +30,9 @@
   "scripts": {
     "db:provision:api": "node --require dotenv/config scripts/provision-application-runtime.cjs",
     "db:provision:document-worker": "node --require dotenv/config scripts/provision-document-worker.cjs",
+    "db:e2e:status": "node scripts/e2e-database.cjs status",
+    "db:e2e:deploy": "node scripts/e2e-database.cjs deploy",
+    "db:e2e:bind": "node scripts/e2e-database.cjs bind",
     "build": "nest build",
     "format": "prettier --write \"{src,test,evals}/**/*.{ts,json}\"",
     "format:check": "prettier --check \"{src,test,evals}/**/*.{ts,json}\"",

@@ -18,6 +18,8 @@ describe('Populated messaging upgrade and existing-login reprovision', () => {
     member: string,
     workspace: string;
   const readAt = new Date('2026-10-10T12:00:00Z');
+  // The legacy timestamp has no timezone; pg's Date encoding uses the host TZ.
+  const legacyReadAt = readAt.toISOString();
   beforeAll(async () => {
     await f.start();
     const w = await f.organization();
@@ -48,13 +50,13 @@ describe('Populated messaging upgrade and existing-login reprovision', () => {
       const legacy = await f.pool.query<{ id: string }>(
         `INSERT INTO application_messages(id,conversation_id,sequence,sender_type,body,read_at)
          VALUES(gen_random_uuid(),$1,1,'provider','Original legacy body',$2) RETURNING id`,
-        [conversation, readAt],
+        [conversation, legacyReadAt],
       );
       message = legacy.rows[0].id;
       const historicalApplicant = await f.pool.query<{ id: string }>(
         `INSERT INTO application_messages(id,conversation_id,sequence,sender_type,body,read_at)
          VALUES(gen_random_uuid(),$1,4,'applicant','Historical applicant body',$2) RETURNING id`,
-        [conversation, readAt],
+        [conversation, legacyReadAt],
       );
       historicalApplicantId = historicalApplicant.rows[0].id;
     });

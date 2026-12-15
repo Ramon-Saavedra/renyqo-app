@@ -1,5 +1,9 @@
 import type { PrismaClient } from '../src/generated/prisma/client';
-import { assertSafeE2EDatabaseUrl } from './e2e-database-safety';
+import {
+  assertIsolatedE2EDatabase,
+  assertSafeE2EDatabaseUrl,
+  verifyIsolatedE2EDatabase,
+} from './e2e-database-safety';
 
 const SHARED_EMPTY_CHECKS: readonly (keyof PrismaClient)[] = [
   'application',
@@ -20,7 +24,7 @@ const SHARED_EMPTY_CHECKS: readonly (keyof PrismaClient)[] = [
   'providerWorkspace',
 ] as const;
 
-function assertCleanupAllowed(): string {
+async function assertCleanupAllowed() {
   const expected = process.env['E2E_DATABASE_URL'];
   const active = process.env['DATABASE_URL'];
   if (
@@ -34,7 +38,24 @@ function assertCleanupAllowed(): string {
     );
   }
   assertSafeE2EDatabaseUrl(expected);
-  return expected;
+  assertIsolatedE2EDatabase(expected);
+  return verifyIsolatedE2EDatabase(expected);
+}
+
+async function assertCleanupConnection(
+  tx: Parameters<Parameters<PrismaClient['$transaction']>[0]>[0],
+  expected: { database: string; cluster: string },
+) {
+  const [target] = await tx.$queryRaw<
+    { database: string; schema: string; cluster: string }[]
+  >`SELECT pg_catalog.current_database() AS database, pg_catalog.current_schema() AS schema, (pg_catalog.pg_control_system()).system_identifier::text AS cluster`;
+  if (
+    target?.database !== expected.database ||
+    target.cluster !== expected.cluster ||
+    !target.schema
+  )
+    throw new Error('Unsafe E2E cleanup connection');
+  return target;
 }
 
 async function terminatePeerBackends(
@@ -69,7 +90,10 @@ async function terminatePeerBackends(
 export async function assertE2EDatabaseEmpty(
   prisma: PrismaClient,
 ): Promise<void> {
-  assertCleanupAllowed();
+  const expected = await assertCleanupAllowed();
+  await prisma.$transaction(async (tx) => {
+    await assertCleanupConnection(tx, expected);
+  });
   const violations: string[] = [];
   for (const model of SHARED_EMPTY_CHECKS) {
     const count = await (
@@ -87,8 +111,7 @@ export async function assertE2EDatabaseEmpty(
  * Suites using this helper must run serially against a disposable E2E database.
  */
 export async function clearE2EData(prisma: PrismaClient): Promise<void> {
-  const expected = assertCleanupAllowed();
-  const database = decodeURIComponent(new URL(expected).pathname.slice(1));
+  const expected = await assertCleanupAllowed();
   const quote = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
   const retryable = (error: unknown): boolean => {
     if (!error || typeof error !== 'object') return false;
@@ -107,12 +130,8 @@ export async function clearE2EData(prisma: PrismaClient): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
       await prisma.$transaction(async (tx) => {
+        const target = await assertCleanupConnection(tx, expected);
         if (attempt > 0) await terminatePeerBackends(tx, 'idle');
-        const [target] = await tx.$queryRaw<
-          { database: string; schema: string }[]
-        >`SELECT current_database() AS database, current_schema() AS schema`;
-        if (target?.database !== database || !target.schema)
-          throw new Error('Unsafe E2E cleanup connection');
         const tables = await tx.$queryRaw<
           { tablename: string }[]
         >`SELECT tablename FROM pg_tables WHERE schemaname = ${target.schema} AND tablename NOT IN ('_prisma_migrations','plan_versions') ORDER BY tablename`;
@@ -136,21 +155,21 @@ export async function clearE2EData(prisma: PrismaClient): Promise<void> {
 export async function drainE2EPeerBackends(
   prisma: PrismaClient,
 ): Promise<void> {
-  assertCleanupAllowed();
-  await prisma.$transaction(async (tx) => terminatePeerBackends(tx, 'all'));
+  const expected = await assertCleanupAllowed();
+  await prisma.$transaction(async (tx) => {
+    await assertCleanupConnection(tx, expected);
+    await terminatePeerBackends(tx, 'all');
+  });
 }
 
 /** Runs after shared-DB suite files when nested apps may leave peer pool connections open. */
 export async function finalizeSharedE2ESuite(
   prisma: PrismaClient,
 ): Promise<void> {
-  const expected = assertCleanupAllowed();
-  const database = decodeURIComponent(new URL(expected).pathname.slice(1));
+  const expected = await assertCleanupAllowed();
   await prisma.$transaction(async (tx) => {
-    const [target] = await tx.$queryRaw<
-      { database: string; schema: string }[]
-    >`SELECT current_database() AS database, current_schema() AS schema`;
-    if (target?.database !== database || target?.schema !== 'public') return;
+    const target = await assertCleanupConnection(tx, expected);
+    if (target.schema !== 'public') return;
     await terminatePeerBackends(tx, 'all');
   });
   await clearE2EData(prisma);
@@ -160,7 +179,10 @@ export async function finalizeSharedE2ESuite(
       return;
     } catch (error) {
       if (attempt === 4) throw error;
-      await prisma.$transaction(async (tx) => terminatePeerBackends(tx, 'all'));
+      await prisma.$transaction(async (tx) => {
+        await assertCleanupConnection(tx, expected);
+        await terminatePeerBackends(tx, 'all');
+      });
       await clearE2EData(prisma);
     }
   }

@@ -1,9 +1,19 @@
-import { afterAll, jest } from '@jest/globals';
+import { afterAll, beforeAll, jest } from '@jest/globals';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { finalizeSharedE2ESuite } from './e2e-cleanup';
 import { verifySharedE2EHarnessQuiescent } from './e2e-harness-leak-detection';
+import { verifyIsolatedE2EDatabase } from './e2e-database-safety';
+
+beforeAll(async () => {
+  const url = process.env['E2E_DATABASE_URL'];
+  if (!url || process.env['E2E_DATABASE_ALLOW_RESET'] !== 'true')
+    throw new Error(
+      'Verified dedicated E2E database and explicit reset marker required.',
+    );
+  await verifyIsolatedE2EDatabase(url);
+}, 30_000);
 
 function skipSharedSuiteFinalizer(testPath: string): boolean {
   if (

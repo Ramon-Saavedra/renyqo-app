@@ -1,4 +1,7 @@
-import { getE2EDatabaseName } from './e2e-database-safety';
+import {
+  assertIsolatedE2EDatabase,
+  getE2EDatabaseName,
+} from './e2e-database-safety';
 
 /** Restores cross-suite process env after realtime/verification harnesses mutate it. */
 export function applyCanonicalSharedE2EProcessEnv(): void {
@@ -6,8 +9,10 @@ export function applyCanonicalSharedE2EProcessEnv(): void {
   if (!databaseUrl || process.env['E2E_DATABASE_ALLOW_RESET'] !== 'true')
     return;
   const e2eDatabaseName = getE2EDatabaseName(databaseUrl);
+  assertIsolatedE2EDatabase(databaseUrl);
   Object.assign(process.env, {
     DATABASE_URL: databaseUrl,
+    MIGRATION_DATABASE_URL: databaseUrl,
     NODE_ENV: 'test',
     PORT: '3000',
     FRONTEND_URL: 'http://localhost:3001',
