@@ -48,7 +48,7 @@ async function assertCleanupConnection(
 ) {
   const [target] = await tx.$queryRaw<
     { database: string; schema: string; cluster: string }[]
-  >`SELECT current_database() AS database, current_schema() AS schema, (pg_control_system()).system_identifier::text AS cluster`;
+  >`SELECT pg_catalog.current_database() AS database, pg_catalog.current_schema() AS schema, (pg_catalog.pg_control_system()).system_identifier::text AS cluster`;
   if (
     target?.database !== expected.database ||
     target.cluster !== expected.cluster ||

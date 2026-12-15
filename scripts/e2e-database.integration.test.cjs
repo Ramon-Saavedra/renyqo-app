@@ -6,38 +6,75 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { Client } = require('pg');
+const net = require('node:net');
+const { randomUUID } = require('node:crypto');
+const {
+  disposableIdentity,
+  assertDisposableConnection,
+} = require('./e2e-database-disposable.cjs');
 const { verifyE2EDatabase, migrationChecksum } = require('./e2e-database.cjs');
 
 nodeTest('disposable PostgreSQL safety and CLI integration', async (t) => {
   const url = process.env.E2E_SAFETY_TEST_DATABASE_URL;
-  const alias = process.env.E2E_SAFETY_TEST_ALIAS_URL;
   assert.ok(
-    url && alias,
-    'Two explicitly isolated safety-test URLs are required',
-  );
-  assert.notEqual(
     url,
-    process.env.E2E_DATABASE_URL,
-    'Never use the persistent E2E target',
+    'An explicitly attested disposable PostgreSQL URL is required',
   );
+  const expected = disposableIdentity(process.env.E2E_SAFETY_TEST_CONTAINER_ID);
   const client = new Client({ connectionString: url });
   await client.connect();
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'renyqo-db-safety-'));
-  t.after(async () => {
-    await client.end();
-    fs.rmSync(root, { recursive: true, force: true });
+  let owned = false,
+    root;
+  const sockets = new Set();
+  const endpoint = new URL(url);
+  const proxy = net.createServer((socket) => {
+    const upstream = net.connect(
+      Number(endpoint.port || 5432),
+      endpoint.hostname,
+    );
+    for (const stream of [socket, upstream]) {
+      sockets.add(stream);
+      stream.on('close', () => sockets.delete(stream));
+      stream.on('error', () => {
+        socket.destroy();
+        upstream.destroy();
+      });
+    }
+    socket.pipe(upstream);
+    upstream.pipe(socket);
   });
-  // Mandatory opt-in identity distinct from production/development credentials.
-  assert.equal(
-    (await client.query('SELECT current_user AS name')).rows[0].name,
-    'safety',
+  t.after(async () => {
+    for (const socket of sockets) socket.destroy();
+    if (proxy.listening) await new Promise((resolve) => proxy.close(resolve));
+    if (owned) {
+      await assertDisposableConnection(client, expected);
+      await client.query('SET default_transaction_read_only = off');
+      await client.query(
+        'DROP TABLE IF EXISTS public._prisma_migrations, public.sentinel, public._e2e_safety_capability; DROP SCHEMA IF EXISTS shadow CASCADE',
+      );
+    }
+    await client.end();
+    if (root) {
+      assert.equal(path.dirname(path.resolve(root)), path.resolve(os.tmpdir()));
+      assert.ok(path.basename(root).startsWith('renyqo-db-safety-'));
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  await assertDisposableConnection(client, expected, true);
+  owned = true;
+  await client.query('SET default_transaction_read_only = off');
+  const nonce = randomUUID();
+  await client.query(
+    'CREATE TABLE public._e2e_safety_capability(nonce text PRIMARY KEY)',
   );
-  if (
-    !(
-      await client.query("SELECT 1 FROM pg_database WHERE datname='renyqo_dev'")
-    ).rowCount
-  )
-    await client.query('CREATE DATABASE renyqo_dev');
+  await client.query('INSERT INTO public._e2e_safety_capability VALUES($1)', [
+    nonce,
+  ]);
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  const alias = new URL(url);
+  alias.hostname = 'localhost';
+  alias.port = String(proxy.address().port);
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "renyqo-db-safety-quote'-"));
   fs.mkdirSync(path.join(root, 'scripts'));
   fs.copyFileSync(
     path.join(__dirname, 'e2e-database.cjs'),
@@ -52,9 +89,16 @@ nodeTest('disposable PostgreSQL safety and CLI integration', async (t) => {
   fs.mkdirSync(cli, { recursive: true });
   const marker = path.join(root, 'prisma-invoked.json');
   // A deliberately destructive child proves that refusal happens BEFORE launch.
-  fs.writeFileSync(
+  fs.copyFileSync(
+    path.join(__dirname, 'fixtures/e2e-database-prisma.cjs'),
     path.join(cli, 'index.js'),
-    `const fs=require('fs');const {Client}=require(${JSON.stringify(path.resolve(__dirname, '../node_modules/pg'))});(async()=>{fs.writeFileSync(${JSON.stringify(marker)},JSON.stringify({args:process.argv.slice(2),database:process.env.DATABASE_URL,migration:process.env.MIGRATION_DATABASE_URL}));const c=new Client({connectionString:process.env.DATABASE_URL});await c.connect();await c.query('DROP TABLE sentinel');await c.end();})().catch(()=>process.exitCode=1);`,
+  );
+  assert.equal(
+    fs.readFileSync(path.join(cli, 'index.js'), 'utf8'),
+    fs.readFileSync(
+      path.join(__dirname, 'fixtures/e2e-database-prisma.cjs'),
+      'utf8',
+    ),
   );
   const sql = [
     'CREATE TABLE a(id integer);\n',
@@ -88,11 +132,13 @@ nodeTest('disposable PostgreSQL safety and CLI integration', async (t) => {
       );
     if (fs.existsSync(marker)) fs.unlinkSync(marker);
   }
-  async function run(command, overrides = {}) {
+  async function run(command, overrides = {}, directFixture = false) {
     return new Promise((resolve, reject) => {
       const child = spawn(
         process.execPath,
-        [path.join(root, 'scripts/e2e-database.cjs'), command],
+        directFixture
+          ? [path.join(cli, 'index.js'), 'migrate', 'deploy']
+          : [path.join(root, 'scripts/e2e-database.cjs'), command],
         {
           cwd: root,
           env: {
@@ -104,6 +150,10 @@ nodeTest('disposable PostgreSQL safety and CLI integration', async (t) => {
             MIGRATION_DATABASE_URL: url,
             APPLICATION_DATABASE_URL: '',
             DOCUMENT_WORKER_DATABASE_URL: '',
+            E2E_SAFETY_PRISMA_FIXTURE: JSON.stringify({
+              cluster: expected.cluster,
+              nonce,
+            }),
             ...overrides,
           },
           windowsHide: true,
@@ -120,11 +170,65 @@ nodeTest('disposable PostgreSQL safety and CLI integration', async (t) => {
     'server identity rejects DNS/port/proxy aliases of a development cluster',
     async () => {
       const development = new URL(alias);
-      development.pathname = '/renyqo_dev';
+      development.pathname = '/postgres';
       await assert.rejects(
-        verifyE2EDatabase(url, [development.href]),
+        verifyE2EDatabase(url, [development.href], null),
         /different PostgreSQL cluster/,
       );
+    },
+  );
+  await t.test(
+    'binding refuses a same-cluster proxy without writing trust',
+    async () => {
+      const reserved = new URL(alias);
+      reserved.pathname = '/postgres';
+      const result = await run('bind', {
+        MIGRATION_DATABASE_URL: reserved.href,
+      });
+      assert.equal(result.code, 1, result.output);
+      assert.equal(
+        fs.existsSync(
+          path.join(root, '.local-runtime/e2e-database-isolation.json'),
+        ),
+        false,
+      );
+    },
+  );
+  await t.test(
+    'binding records a live dedicated CI target without a development dependency',
+    async () => {
+      const result = await run('bind');
+      assert.equal(result.code, 0, result.output);
+      const binding = JSON.parse(
+        fs.readFileSync(
+          path.join(root, '.local-runtime/e2e-database-isolation.json'),
+        ),
+      );
+      assert.equal(binding.target.cluster, expected.cluster);
+      assert.deepEqual(binding.reserved, []);
+    },
+  );
+  await t.test(
+    'unknown offline reserved endpoint cannot use unrelated bound evidence',
+    async () => {
+      const result = await run('status', {
+        MIGRATION_DATABASE_URL: 'postgresql://unknown@127.0.0.1:1/postgres',
+      });
+      assert.equal(result.code, 1, result.output);
+      assert.equal(fs.existsSync(marker), false);
+    },
+  );
+  await t.test(
+    'occupied databases are rejected even with the correct disposable cluster',
+    async () => {
+      try {
+        await assert.rejects(
+          assertDisposableConnection(client, expected, true),
+          /fresh empty database/,
+        );
+      } finally {
+        await client.query('SET default_transaction_read_only = off');
+      }
     },
   );
   for (const [label, rows] of [
@@ -177,9 +281,8 @@ nodeTest('disposable PostgreSQL safety and CLI integration', async (t) => {
     'valid incomplete prefix pins BOTH Prisma URLs over inherited precedence',
     async () => {
       await seed([records[0]]);
-      // The inherited migration URL names another database on a genuinely different cluster.
-      const inherited = process.env.E2E_SAFETY_TEST_RESERVED_URL;
-      assert.ok(inherited);
+      // An inherited Prisma schema override must not control the child's target.
+      const inherited = url + '?schema=incorrect_migration_precedence';
       const result = await run('deploy', { MIGRATION_DATABASE_URL: inherited });
       assert.equal(result.code, 0, result.output);
       const invocation = JSON.parse(fs.readFileSync(marker));
@@ -205,6 +308,53 @@ nodeTest('disposable PostgreSQL safety and CLI integration', async (t) => {
       });
       assert.equal(result.code, 2, result.output);
       assert.equal(fs.existsSync(marker), false);
+    },
+  );
+  for (const [name, overrides] of [
+    [
+      'wrong cluster',
+      { E2E_SAFETY_PRISMA_FIXTURE: JSON.stringify({ cluster: '0', nonce }) },
+    ],
+    [
+      'wrong capability',
+      {
+        E2E_SAFETY_PRISMA_FIXTURE: JSON.stringify({
+          cluster: expected.cluster,
+          nonce: 'not-the-capability',
+        }),
+      },
+    ],
+    [
+      'other database alias',
+      {
+        DATABASE_URL: alias.href.replace('/renyqo_e2e', '/postgres'),
+        MIGRATION_DATABASE_URL: alias.href.replace('/renyqo_e2e', '/postgres'),
+      },
+    ],
+  ])
+    await t.test('static child independently refuses ' + name, async () => {
+      await seed([records[0]]);
+      const result = await run('deploy', overrides, true);
+      assert.equal(result.code, 1, result.output);
+      assert.equal(fs.existsSync(marker), true);
+      assert.equal(
+        (await client.query("SELECT to_regclass('public.sentinel') AS name"))
+          .rows[0].name,
+        'sentinel',
+      );
+    });
+  await t.test(
+    'identity metadata cannot be spoofed through a user search_path',
+    async () => {
+      await client.query(
+        "CREATE TYPE shadow.fake_control AS (system_identifier bigint); CREATE FUNCTION shadow.pg_control_system() RETURNS shadow.fake_control LANGUAGE sql AS 'SELECT ROW(0)::shadow.fake_control'",
+      );
+      const observed = await verifyE2EDatabase(
+        url + '?options=-csearch_path%3Dshadow%2Cpg_catalog',
+        [],
+        null,
+      );
+      assert.equal(observed.cluster, expected.cluster);
     },
   );
 });

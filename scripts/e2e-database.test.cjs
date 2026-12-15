@@ -4,17 +4,175 @@ const os = require('node:os');
 const path = require('node:path');
 const { test: nodeTest } = require('node:test');
 const {
+  validateDisposableContainer,
+} = require('./e2e-database-disposable.cjs');
+const {
   assertDedicatedE2EDatabase,
   classifyMigrationHistory,
   databaseEndpoint,
   migrationChecksum,
   resolvedConfiguration,
+  boundReservedCluster,
+  isUnavailableTransport,
+  readIsolationBinding,
 } = require('./e2e-database.cjs');
 
 const e2e =
   'postgresql://renyqo:secret@localhost:5434/renyqo_e2e?schema=public';
 const development =
   'postgresql://renyqo:secret@localhost:5433/renyqo_dev?schema=public';
+
+nodeTest(
+  'CI service admission requires independent ownership, fresh metadata and disposable mounts',
+  () => {
+    const id = 'a'.repeat(64),
+      env = {
+        GITHUB_ACTIONS: 'true',
+        GITHUB_JOB: 'e2e-shards',
+        E2E_SAFETY_CI_SERVICE_ID: id,
+      };
+    const descriptor = {
+      Id: id,
+      Name: '/actions_postgres',
+      State: { Running: true },
+      Config: { Labels: {}, Env: ['POSTGRES_USER=ci'] },
+      HostConfig: {},
+      Created: new Date().toISOString(),
+      Mounts: [{ Type: 'volume', Name: 'b'.repeat(64) }],
+    };
+    assert.equal(validateDisposableContainer(id, descriptor, env), 'ci');
+    for (const change of [
+      {
+        Config: {
+          ...descriptor.Config,
+          Labels: { 'com.docker.compose.project': 'development' },
+        },
+      },
+      { Name: '/renyqo-app-e2e-db-1' },
+      { Name: '/renyqo-runtime-db-1' },
+      { Created: new Date(Date.now() - 31 * 60_000).toISOString() },
+      { Mounts: [{ Type: 'volume', Name: 'persistent_data' }] },
+      { Mounts: [{ Type: 'bind', Name: 'workspace' }] },
+    ])
+      assert.throws(() =>
+        validateDisposableContainer(id, { ...descriptor, ...change }, env),
+      );
+    assert.throws(() => validateDisposableContainer(id, descriptor, {}));
+    assert.throws(() =>
+      validateDisposableContainer('--unsafe', descriptor, env),
+    );
+  },
+);
+
+nodeTest(
+  'local admission requires its explicit purpose and tmpfs, not a safety login or URL label',
+  () => {
+    const id = 'c'.repeat(64),
+      descriptor = {
+        Id: id,
+        Name: '/owned_test',
+        State: { Running: true },
+        Config: {
+          Labels: { 'io.renyqo.purpose': 'e2e-database-safety' },
+          Env: ['POSTGRES_USER=safety'],
+        },
+        HostConfig: { Tmpfs: { '/var/lib/postgresql/data': '' } },
+        Created: new Date().toISOString(),
+        Mounts: [],
+      };
+    assert.equal(validateDisposableContainer(id, descriptor, {}), 'safety');
+    assert.throws(() =>
+      validateDisposableContainer(id, { ...descriptor, HostConfig: {} }, {}),
+    );
+    assert.throws(() =>
+      validateDisposableContainer(
+        id,
+        { ...descriptor, Config: { ...descriptor.Config, Labels: {} } },
+        {},
+      ),
+    );
+  },
+);
+
+nodeTest(
+  'bound identity is usable only for the verified target and known reserved endpoints',
+  () => {
+    const target = { database: 'renyqo_e2e', cluster: '100' };
+    const endpoint = { host: 'loopback', port: '5433' };
+    const binding = {
+      version: 1,
+      target,
+      reserved: [{ ...endpoint, cluster: '200' }],
+    };
+    assert.equal(boundReservedCluster(binding, target, endpoint), '200');
+    assert.equal(
+      boundReservedCluster(binding, target, { ...endpoint, port: '9999' }),
+      null,
+    );
+    assert.equal(boundReservedCluster(null, target, endpoint), null);
+    assert.throws(
+      () =>
+        boundReservedCluster(binding, { ...target, cluster: '200' }, endpoint),
+      /identity changed/,
+    );
+    assert.throws(
+      () =>
+        boundReservedCluster(
+          { ...binding, reserved: [{ ...endpoint, cluster: '100' }] },
+          target,
+          endpoint,
+        ),
+      /Invalid/,
+    );
+  },
+);
+
+nodeTest(
+  'only known transport downtime may use bound evidence; authorization and unknown failures stay closed',
+  () => {
+    for (const code of [
+      'ECONNREFUSED',
+      'ETIMEDOUT',
+      'EHOSTUNREACH',
+      'ENETUNREACH',
+      'ENOTFOUND',
+      'ECONNRESET',
+      '57P03',
+    ])
+      assert.equal(isUnavailableTransport({ code }), true);
+    for (const code of ['28P01', '28000', '42501', '3D000', 'P0001', 'XX000'])
+      assert.equal(isUnavailableTransport({ code }), false);
+    assert.equal(isUnavailableTransport(new Error('timeout expired')), true);
+    assert.equal(
+      isUnavailableTransport(new Error('unknown connection failure')),
+      false,
+    );
+  },
+);
+
+nodeTest(
+  'missing binding is not implicit trust and corrupt binding fails closed',
+  () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'renyqo-e2e-binding-'));
+    try {
+      const file = path.join(root, 'identity.json');
+      assert.equal(readIsolationBinding(file), null);
+      fs.writeFileSync(file, '{"version":1}');
+      assert.throws(
+        () => readIsolationBinding(file),
+        /Invalid E2E isolation binding/,
+      );
+      fs.writeFileSync(file, 'invalid JSON');
+      assert.throws(
+        () => readIsolationBinding(file),
+        /Invalid E2E isolation binding/,
+      );
+    } finally {
+      assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 nodeTest('loopback identities ignore credentials and the schema query', () => {
   assert.deepEqual(databaseEndpoint(e2e), {

@@ -30,7 +30,27 @@ export function classifyMigrationHistory(
 export function verifyE2EDatabase(
   databaseUrl: string,
   reservedUrls?: readonly string[],
+  binding?: IsolationBinding | null,
 ): Promise<{ database: string; cluster: string }>;
+export interface IsolationBinding {
+  version: 1;
+  verifiedAt: string;
+  target: { database: string; cluster: string };
+  reserved: { host: string; port: string; cluster: string }[];
+}
+export function readIsolationBinding(file?: string): IsolationBinding | null;
+export function bindE2EDatabase(
+  databaseUrl: string,
+  reservedUrls?: readonly string[],
+  file?: string,
+  replace?: boolean,
+): Promise<IsolationBinding>;
+export function boundReservedCluster(
+  binding: IsolationBinding | null,
+  target: { database: string; cluster: string },
+  endpoint: { host: string; port: string },
+): string | null;
+export function isUnavailableTransport(error: unknown): boolean;
 export function readMigrationHistory(
   databaseUrl: string,
 ): Promise<

@@ -171,6 +171,7 @@ For the persistent local E2E database, start the existing Compose service and us
 
 ```bash
 docker compose -f docker-compose.e2e.yml up -d
+npm run db:e2e:bind # initial verification while reserved servers are reachable
 npm run db:e2e:status
 npm run db:e2e:deploy
 ```
@@ -181,4 +182,24 @@ E2E fixtures create restricted test logins themselves; their reset credential mu
 
 The E2E administrator must be able to read `pg_control_system()`. Before fixtures or migration deployment, a read-only identity check compares PostgreSQL cluster identifiers with the original development/migration URLs, so DNS aliases and forwarded ports cannot disguise the same server. Jest retains those original URLs for isolation checks and pins both `DATABASE_URL` and `MIGRATION_DATABASE_URL` to E2E before application imports or fixture migration commands. Cleanup checks the actual Prisma transaction's database and cluster before truncating tables or terminating peers. CI's dedicated superuser database remains supported. Routing overrides such as `?host=...` and `?port=...`, malformed paths and non-public migration schemas are rejected. An explicitly empty process variable never falls back to `.env`.
 
-Run the pure guard regressions with `node --test scripts/e2e-database.test.cjs`. The separate `scripts/e2e-database.integration.test.cjs` requires explicitly disposable `E2E_SAFETY_TEST_DATABASE_URL` / `E2E_SAFETY_TEST_ALIAS_URL` endpoints, a test login named `safety`, and an `E2E_SAFETY_TEST_RESERVED_URL` on a different cluster. It deliberately changes migration records and executes a destructive child against that disposable database; never supply the persistent E2E or development destination.
+### Development availability and bound isolation
+
+`db:e2e:bind` performs successful read-only probes of E2E and every distinct reserved server. It refuses shared clusters and writes their verified identities, without credentials, to the ignored `.local-runtime/e2e-database-isolation.json`. This is explicit local trust configuration, not an automatically accepted connection-error cache. Keep it local; do not copy it between machines or reassign a bound E2E cluster to development. After a deliberate topology change, review both destinations and run `npm run db:e2e:bind -- --replace` with the servers reachable. The previous binding is archived rather than deleted.
+
+| Situation                                                                         | Behavior                                                                                                                            |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Reserved server reachable                                                         | Compare its live cluster identity; reject the E2E cluster or a changed bound identity.                                              |
+| Reserved server offline or transport timeout                                      | Continue only when the live E2E identity matches its binding and the reserved endpoint has a previously verified disjoint identity. |
+| Missing binding, unknown endpoint, malformed/stale binding or changed E2E cluster | Fail closed when separation cannot be established.                                                                                  |
+| Authentication, permissions, SQL or unknown errors                                | Fail closed, even with a binding. Fix access or verify/rebind; these errors are never treated as proof of downtime.                 |
+| Dedicated CI database, with no reserved non-E2E server                            | Verify the target normally; no local binding or development server is needed.                                                       |
+
+Target metadata must always be available. Binding never authorizes a different target through an alias: the live PostgreSQL system identifier must match. Canonical endpoint checks, live proxy/alias rejection, migration checksums and the actual Prisma transaction identity guard remain in force. `status` and `bind` do not change database objects; deployment still requires the reset marker and a clean migration prefix.
+
+### Safety regressions and disposable CI integration
+
+Run the pure guard regressions with `node --test scripts/e2e-database.test.cjs`; the existing CI helper step includes their lint and execution. CI also runs `scripts/e2e-database.integration.test.cjs` against its already disposable PostgreSQL service **before** migration deployment, avoiding a second service. The test removes only its own temporary tables/schema and leaves the database empty for the unchanged migration and E2E gates.
+
+Local integration requires a fresh tmpfs PostgreSQL container explicitly labeled `io.renyqo.purpose=e2e-database-safety`, plus `E2E_SAFETY_TEST_CONTAINER_ID` and `E2E_SAFETY_TEST_DATABASE_URL`. It verifies Docker ownership/mounts, obtains the expected cluster identity independently inside that container, and checks the connected target and empty database before mutation. CI supplies its trusted `${{ job.services.postgres.id }}` through both the container-ID and CI-service-ID variables; persistent Compose resources are refused. A URL, login name, or different spelling of localhost alone never proves disposability.
+
+The Prisma child is copied from a static fixture. Variable values are passed as JSON data; no JavaScript source is generated. The child independently checks cluster identity and a per-test database capability before dropping its sentinel. Negative tests still assert that the child was not launched and the sentinel survived. Never use development, production or the persistent E2E resource as this fixture's target.

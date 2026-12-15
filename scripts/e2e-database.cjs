@@ -193,7 +193,7 @@ async function readMigrationHistory(databaseUrl) {
     await client.connect();
     await client.query('SET default_transaction_read_only = on');
     const table = await client.query(
-      "SELECT to_regclass('public._prisma_migrations') AS table_name",
+      "SELECT pg_catalog.to_regclass('public._prisma_migrations') AS table_name",
     );
     if (!table.rows[0]?.table_name) return [];
     const result = await client.query(
@@ -225,7 +225,7 @@ async function databaseIdentity(databaseUrl) {
     await client.connect();
     await client.query('SET default_transaction_read_only = on');
     const result = await client.query(
-      'SELECT current_database() AS database, (pg_control_system()).system_identifier::text AS cluster',
+      'SELECT pg_catalog.current_database() AS database, (pg_catalog.pg_control_system()).system_identifier::text AS cluster',
     );
     return result.rows[0];
   } finally {
@@ -233,12 +233,96 @@ async function databaseIdentity(databaseUrl) {
   }
 }
 
-async function verifyE2EDatabase(databaseUrl, reservedUrls = []) {
+const ISOLATION_FILE = path.join(
+  ROOT,
+  '.local-runtime',
+  'e2e-database-isolation.json',
+);
+
+function readIsolationBinding(file = ISOLATION_FILE) {
+  try {
+    const binding = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assertIsolationBinding(binding);
+    return binding;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw new Error(
+      'Invalid E2E isolation binding; verify live identities and bind again.',
+      { cause: error },
+    );
+  }
+}
+
+function assertIsolationBinding(binding) {
+  const cluster = (value) => typeof value === 'string' && /^\d+$/.test(value);
+  if (
+    !binding ||
+    binding.version !== 1 ||
+    !binding.target ||
+    !cluster(binding.target.cluster) ||
+    typeof binding.target.database !== 'string' ||
+    binding.target.database.toLowerCase() !== E2E_DATABASE_NAME ||
+    !Array.isArray(binding.reserved)
+  )
+    throw new Error('Invalid E2E isolation binding.');
+  const keys = new Set();
+  for (const endpoint of binding.reserved) {
+    const key = `${endpoint.host}:${endpoint.port}`;
+    if (
+      typeof endpoint.host !== 'string' ||
+      !endpoint.host ||
+      !/^\d+$/.test(endpoint.port) ||
+      Number(endpoint.port) < 1 ||
+      Number(endpoint.port) > 65535 ||
+      !cluster(endpoint.cluster) ||
+      endpoint.cluster === binding.target.cluster ||
+      keys.has(key)
+    )
+      throw new Error('Invalid E2E isolation binding.');
+    keys.add(key);
+  }
+}
+
+function boundReservedCluster(binding, target, endpoint) {
+  if (!binding) return null;
+  assertIsolationBinding(binding);
+  if (
+    binding.target.database !== target.database ||
+    binding.target.cluster !== target.cluster
+  )
+    throw new Error(
+      'E2E target identity changed; refusing the stored isolation binding.',
+    );
+  return (
+    binding.reserved.find(
+      (entry) => entry.host === endpoint.host && entry.port === endpoint.port,
+    )?.cluster ?? null
+  );
+}
+
+function isUnavailableTransport(error) {
+  if (!error?.code && error?.message === 'timeout expired') return true;
+  return [
+    'ECONNREFUSED',
+    'ETIMEDOUT',
+    'ENETUNREACH',
+    'EHOSTUNREACH',
+    'ENOTFOUND',
+    'EAI_AGAIN',
+    'ECONNRESET',
+    '57P03',
+  ].includes(error?.code);
+}
+
+async function inspectIsolation(databaseUrl, reservedUrls, binding) {
   assertDedicatedE2EDatabase(databaseUrl, reservedUrls);
   const target = await databaseIdentity(databaseUrl);
   if (target.database !== databaseEndpoint(databaseUrl).database)
     throw new Error('E2E connected database identity mismatch.');
-  const checked = new Set();
+  if (binding)
+    boundReservedCluster(binding, target, databaseEndpoint(databaseUrl));
+  const checked = new Set(),
+    observed = [];
   for (const url of reservedUrls) {
     if (!url) continue;
     const endpoint = databaseEndpoint(url);
@@ -246,13 +330,77 @@ async function verifyE2EDatabase(databaseUrl, reservedUrls = []) {
     const key = `${endpoint.host}:${endpoint.port}`;
     if (checked.has(key)) continue;
     checked.add(key);
-    const reserved = await databaseIdentity(url);
+    const pinned = boundReservedCluster(binding, target, endpoint);
+    let reserved;
+    try {
+      reserved = await databaseIdentity(url);
+    } catch (error) {
+      // Only a previously verified, disjoint identity permits transport downtime.
+      // Authentication, privilege, SQL and unknown failures always remain fatal.
+      if (!pinned || !isUnavailableTransport(error)) throw error;
+      observed.push({
+        host: endpoint.host,
+        port: endpoint.port,
+        cluster: pinned,
+      });
+      continue;
+    }
     if (target.cluster === reserved.cluster)
       throw new Error(
         'E2E database must use a different PostgreSQL cluster from development and migration databases.',
       );
+    if (pinned && pinned !== reserved.cluster)
+      throw new Error(
+        'Reserved cluster identity changed; rebind isolation before continuing.',
+      );
+    observed.push({
+      host: endpoint.host,
+      port: endpoint.port,
+      cluster: reserved.cluster,
+    });
   }
-  return target;
+  return { target, reserved: observed };
+}
+
+async function verifyE2EDatabase(
+  databaseUrl,
+  reservedUrls = [],
+  binding = readIsolationBinding(),
+) {
+  return (await inspectIsolation(databaseUrl, reservedUrls, binding)).target;
+}
+
+async function bindE2EDatabase(
+  databaseUrl,
+  reservedUrls = [],
+  file = ISOLATION_FILE,
+  replace = false,
+) {
+  // Never create/refresh trust from a failed probe or from an older binding.
+  const identities = await inspectIsolation(databaseUrl, reservedUrls, null);
+  const binding = {
+    version: 1,
+    verifiedAt: new Date().toISOString(),
+    ...identities,
+  };
+  assertIsolationBinding(binding);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (fs.existsSync(file)) {
+    if (!replace)
+      throw new Error(
+        'Isolation binding already exists; use bind --replace after reviewing topology changes.',
+      );
+    fs.copyFileSync(
+      file,
+      file + '.' + Date.now() + '.previous',
+      fs.constants.COPYFILE_EXCL,
+    );
+  }
+  fs.writeFileSync(file, JSON.stringify(binding, null, 2) + '\n', {
+    flag: replace ? 'w' : 'wx',
+    mode: 0o600,
+  });
+  return binding;
 }
 
 function reportHistory(endpoint, history) {
@@ -326,8 +474,26 @@ async function inspectE2EDatabase(command) {
 
 async function main(argv = process.argv.slice(2)) {
   const command = argv[0];
+  if (command === 'bind') {
+    if (argv.slice(1).some((arg) => arg !== '--replace'))
+      throw new Error('Usage: bind [--replace]');
+    const configuration = resolvedConfiguration();
+    if (!configuration.e2eUrl) throw new Error('E2E_DATABASE_URL is required.');
+    await bindE2EDatabase(
+      configuration.e2eUrl,
+      configuration.reservedUrls,
+      ISOLATION_FILE,
+      argv.includes('--replace'),
+    );
+    console.log(
+      'E2E isolation identities bound from successful read-only probes.',
+    );
+    return 0;
+  }
   if (command !== 'status' && command !== 'deploy') {
-    throw new Error('Usage: node scripts/e2e-database.cjs <status|deploy>');
+    throw new Error(
+      'Usage: node scripts/e2e-database.cjs <status|deploy|bind>',
+    );
   }
   return inspectE2EDatabase(command);
 }
@@ -352,4 +518,8 @@ module.exports = {
   resolvedConfiguration,
   verifyE2EDatabase,
   readMigrationHistory,
+  readIsolationBinding,
+  bindE2EDatabase,
+  boundReservedCluster,
+  isUnavailableTransport,
 };

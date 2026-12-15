@@ -127,22 +127,23 @@ Copy `.env.example` to `.env` and set the values for this machine. Names, requir
 
 The `test/tsconfig.json` configuration extends the shared test configuration so editors resolve Jest globals in E2E files. Production compilation keeps Jest types excluded. Run `npm run typecheck` to validate production, test and evaluation configurations.
 
-| Script                                | Purpose                                                  |
-| ------------------------------------- | -------------------------------------------------------- |
-| `npm run start:dev`                   | Watch API with permanent runtime profile                 |
-| `npm run build`                       | Compile to `dist/`                                       |
-| `npm run lint`                        | Run ESLint                                               |
-| `npm run format`                      | Format source files                                      |
-| `npm run format:check`                | Check source formatting                                  |
-| `npm run typecheck`                   | TypeScript check without emit                            |
-| `npm run test`                        | Run unit tests                                           |
-| `npm run db:e2e:status`               | Read the persistent E2E migration history                |
-| `npm run db:e2e:deploy`               | Migrate that database when its history is a clean prefix |
-| `npm run test:e2e`                    | Run end-to-end tests                                     |
-| `npm run test:e2e:listing-assistance` | Run Listing AI HTTP tests                                |
-| `npm run test:cov`                    | Run tests with coverage                                  |
-| `npm run eval:listing-assistance`     | Run live Listing AI evals                                |
-| `npm run audit:prod`                  | Audit production dependencies                            |
+| Script                                | Purpose                                                   |
+| ------------------------------------- | --------------------------------------------------------- |
+| `npm run start:dev`                   | Watch API with permanent runtime profile                  |
+| `npm run build`                       | Compile to `dist/`                                        |
+| `npm run lint`                        | Run ESLint                                                |
+| `npm run format`                      | Format source files                                       |
+| `npm run format:check`                | Check source formatting                                   |
+| `npm run typecheck`                   | TypeScript check without emit                             |
+| `npm run test`                        | Run unit tests                                            |
+| `npm run db:e2e:status`               | Read the persistent E2E migration history                 |
+| `npm run db:e2e:deploy`               | Migrate that database when its history is a clean prefix  |
+| `npm run db:e2e:bind`                 | Bind verified cluster identities for development downtime |
+| `npm run test:e2e`                    | Run end-to-end tests                                      |
+| `npm run test:e2e:listing-assistance` | Run Listing AI HTTP tests                                 |
+| `npm run test:cov`                    | Run tests with coverage                                   |
+| `npm run eval:listing-assistance`     | Run live Listing AI evals                                 |
+| `npm run audit:prod`                  | Audit production dependencies                             |
 
 ## Testing
 
