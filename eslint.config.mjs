@@ -58,6 +58,9 @@ export default tseslint.config(
     files: [
       'scripts/e2e-shards.cjs',
       'scripts/e2e-shards.test.cjs',
+      'scripts/e2e-database.cjs',
+      'scripts/e2e-database.test.cjs',
+      'scripts/e2e-database.integration.test.cjs',
       'scripts/provision-failure.cjs',
       'scripts/provision-failure.test.cjs',
       'scripts/backend-source-provenance.cjs',

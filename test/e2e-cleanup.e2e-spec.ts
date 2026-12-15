@@ -1,5 +1,9 @@
 import type { PrismaClient } from '../src/generated/prisma/client';
-import { clearE2EData } from './e2e-cleanup';
+import {
+  clearE2EData,
+  drainE2EPeerBackends,
+  finalizeSharedE2ESuite,
+} from './e2e-cleanup';
 
 describe('Central E2E cleanup safety', () => {
   const original = { ...process.env };
@@ -11,6 +15,7 @@ describe('Central E2E cleanup safety', () => {
     expect(process.env).toMatchObject({
       NODE_ENV: 'test',
       DATABASE_URL: process.env['E2E_DATABASE_URL'],
+      MIGRATION_DATABASE_URL: process.env['E2E_DATABASE_URL'],
       OUTBOX_DISPATCH_ENABLED: 'false',
       REALTIME_ENABLED: 'false',
       VIEWING_EXPIRY_ENABLED: 'false',
@@ -44,6 +49,33 @@ describe('Central E2E cleanup safety', () => {
         clearE2EData({ $transaction: transaction } as unknown as PrismaClient),
       ).rejects.toThrow();
       expect(transaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([clearE2EData, drainE2EPeerBackends, finalizeSharedE2ESuite])(
+    'rejects a client connected to another cluster before truncating or terminating peers (%#)',
+    async (operation) => {
+      const execute = jest.fn();
+      const query = jest.fn().mockResolvedValue([
+        {
+          database: 'renyqo_e2e',
+          schema: 'public',
+          cluster: 'wrong-cluster',
+        },
+      ]);
+      const client = {
+        $transaction: async (run: (tx: unknown) => Promise<void>) =>
+          run({
+            $queryRaw: query,
+            $executeRaw: execute,
+            $executeRawUnsafe: execute,
+          }),
+      };
+      await expect(
+        operation(client as unknown as PrismaClient),
+      ).rejects.toThrow('Unsafe E2E cleanup connection');
+      expect(query).toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
     },
   );
 });

@@ -163,17 +163,22 @@ E2E_DATABASE_URL=postgresql://<test-user>:<test-password>@localhost:<port>/<proj
 E2E_DATABASE_ALLOW_RESET=true
 ```
 
-The suite clears this dedicated database between tests. The database name must end with `_e2e`; the suite rejects `renyqo_dev`, staging and production database names before connecting or cleaning. Never point these variables at a development or production database.
+The suite clears this dedicated database between tests. The database name must be exactly `renyqo_e2e`. The suite rejects every other name, including `renyqo_dev`, `staging_e2e` and `production_e2e`, before connecting or cleaning. It also rejects an E2E URL that uses the same server endpoint as a configured development, migration, application or worker URL. Never point these variables at a development or production database.
 
-For local Docker E2E runs, start the isolated database and apply migrations to it:
+`npx prisma migrate deploy` is not an E2E command. Prisma selects `MIGRATION_DATABASE_URL` when it is present and otherwise `DATABASE_URL`. In `.env.example`, that administrator URL identifies the development database on port 5433. CI has no migration URL, so Prisma uses its fresh `DATABASE_URL`.
+
+For the persistent local E2E database, start the existing Compose service and use the dedicated commands:
 
 ```bash
 docker compose -f docker-compose.e2e.yml up -d
-MIGRATION_DATABASE_URL=postgresql://renyqo:renyqo_dev@localhost:5434/renyqo_e2e?schema=public npx prisma migrate deploy
+npm run db:e2e:status
+npm run db:e2e:deploy
 ```
 
-Override `MIGRATION_DATABASE_URL` explicitly for E2E migration commands so a
-development administrator URL in `.env` cannot redirect them. On PowerShell,
-set `$env:MIGRATION_DATABASE_URL` to the isolated E2E URL before running Prisma.
-E2E fixtures create restricted test logins themselves; their reset credential
-must never be used by a deployed API or worker.
+`db:e2e:status` is read-only. `db:e2e:deploy` pins both Prisma URLs to `E2E_DATABASE_URL` and applies migrations only when the recorded history is a clean prefix of `prisma/migrations`: no checksum mismatch, failed or rolled-back record, duplicate name, or migration that is absent from the repository. Pending migrations are allowed. Divergent history exits non-zero and does not change the schema. Deploy also requires `E2E_DATABASE_ALLOW_RESET=true`. Do not repair `_prisma_migrations` by hand, edit an applied migration, or run `prisma migrate reset` to hide that divergence. Replacing the persistent database requires a separate backup and explicit authorization. The Compose volume stays in place.
+
+E2E fixtures create restricted test logins themselves; their reset credential must never be used by a deployed API or worker.
+
+The E2E administrator must be able to read `pg_control_system()`. Before fixtures or migration deployment, a read-only identity check compares PostgreSQL cluster identifiers with the original development/migration URLs, so DNS aliases and forwarded ports cannot disguise the same server. Jest retains those original URLs for isolation checks and pins both `DATABASE_URL` and `MIGRATION_DATABASE_URL` to E2E before application imports or fixture migration commands. Cleanup checks the actual Prisma transaction's database and cluster before truncating tables or terminating peers. CI's dedicated superuser database remains supported. Routing overrides such as `?host=...` and `?port=...`, malformed paths and non-public migration schemas are rejected. An explicitly empty process variable never falls back to `.env`.
+
+Run the pure guard regressions with `node --test scripts/e2e-database.test.cjs`. The separate `scripts/e2e-database.integration.test.cjs` requires explicitly disposable `E2E_SAFETY_TEST_DATABASE_URL` / `E2E_SAFETY_TEST_ALIAS_URL` endpoints, a test login named `safety`, and an `E2E_SAFETY_TEST_RESERVED_URL` on a different cluster. It deliberately changes migration records and executes a destructive child against that disposable database; never supply the persistent E2E or development destination.
