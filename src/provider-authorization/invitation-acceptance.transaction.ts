@@ -15,7 +15,7 @@ import { captureHumanAuthority } from './domain/authority-reference';
 import type { GlobalAuthorityReader } from './persistence/global-authority.reader';
 import type { AuthorityLockRepository } from './persistence/authority-lock.repository';
 
-export type InvitationRoute = {
+type InvitationRoute = {
   invitation_id: string;
   workspace_id: string;
   issuer_membership_id: string;
