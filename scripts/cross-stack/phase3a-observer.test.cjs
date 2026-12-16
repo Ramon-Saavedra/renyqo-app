@@ -1,5 +1,45 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const {
+  assertNotificationContext,
+} = require('./container/observation/notification-context.cjs');
+test('notification corroboration accepts canonical team delivery and rejects tenant, principal and Applicant identity leakage', () => {
+  const data = {
+    applications: [{ id: 'app', applicant_id: 'applicant' }],
+    memberships: [
+      { id: 'member', user_id: 'provider', workspace_id: 'workspace' },
+    ],
+    notifications: [
+      {
+        application_id: 'app',
+        source_activity_id: 'activity',
+        recipient_id: 'provider',
+        recipient_side: 'PROVIDER',
+        workspace_id: 'workspace',
+        recipient_membership_id: 'member',
+      },
+    ],
+  };
+  assert.doesNotThrow(() => assertNotificationContext(data));
+  for (const change of [
+    { workspace_id: 'foreign' },
+    { recipient_id: 'another' },
+    { recipient_side: 'APPLICANT' },
+  ]) {
+    assert.throws(() =>
+      assertNotificationContext({
+        ...data,
+        notifications: [{ ...data.notifications[0], ...change }],
+      }),
+    );
+  }
+  assert.throws(() =>
+    assertNotificationContext({
+      ...data,
+      notifications: [...data.notifications, ...data.notifications],
+    }),
+  );
+});
 const { assertViewings } = require('./container/observation/viewings.cjs');
 function sample() {
   return {

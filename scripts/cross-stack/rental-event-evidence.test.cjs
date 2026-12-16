@@ -32,3 +32,71 @@ test('rejects another transaction, recipient or event even when timestamps could
       assertRentalEvent(event, { ...stored, ...change }, activity),
     );
 });
+const {
+  assertProviderLifecycleEvents,
+} = require('../../test/cross-stack/support/realtime-evidence.cjs');
+test('rental Provider delivery requires all authorized active applications and rejects waiting, foreign scope or membership', () => {
+  const scope = {
+    workspaceId: 'workspace',
+    membershipId: 'member',
+    listingId: 'listing',
+  };
+  const event = {
+    type: 'application.lifecycle.changed',
+    workspaceId: 'workspace',
+    membershipId: 'member',
+    applicationId: 'active',
+    payload: { listingId: 'listing' },
+  };
+  assert.doesNotThrow(() =>
+    assertProviderLifecycleEvents([event], scope, ['active']),
+  );
+  assert.throws(() => assertProviderLifecycleEvents([], scope, ['active']));
+  for (const change of [
+    { workspaceId: 'foreign' },
+    { membershipId: 'another' },
+    { applicationId: 'waiting' },
+  ])
+    assert.throws(() =>
+      assertProviderLifecycleEvents([{ ...event, ...change }], scope, [
+        'active',
+      ]),
+    );
+});
+const { EventEmitter } = require('node:events');
+const {
+  capture,
+} = require('../../test/cross-stack/support/realtime-evidence.cjs');
+test('socket evidence requires the current document and actual workspace binding', () => {
+  const page = new EventEmitter();
+  const frame = {};
+  page.mainFrame = () => frame;
+  const evidence = capture(page, 'workspace');
+  const open = (workspaceId) => {
+    const socket = new EventEmitter();
+    socket.url = () =>
+      'wss://cross-stack.test:3444/socket.io/?transport=websocket';
+    page.emit('websocket', socket);
+    socket.emit('framesent', {
+      payload: '40/realtime,' + JSON.stringify({ workspaceId }),
+    });
+    socket.emit('framereceived', { payload: '40/realtime,{"sid":"socket"}' });
+    return socket;
+  };
+  open(undefined);
+  assert.equal(evidence.connected, false);
+  const prior = open('workspace');
+  assert.equal(evidence.connected, true);
+  page.emit('request', {
+    isNavigationRequest: () => false,
+    frame: () => frame,
+  });
+  assert.equal(evidence.connected, true);
+  page.emit('request', { isNavigationRequest: () => true, frame: () => frame });
+  assert.equal(evidence.connected, false);
+  prior.emit('framereceived', { payload: '40/realtime,{"sid":"old"}' });
+  assert.equal(evidence.connected, false);
+  open('workspace');
+  prior.emit('close');
+  assert.equal(evidence.connected, true);
+});

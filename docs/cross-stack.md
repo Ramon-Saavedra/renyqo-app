@@ -275,6 +275,60 @@ stopped, and every identity to remain present. Historical failures are never
 relabeled graceful. Cleanup still requires a new exact hash-approved plan and
 preserves all images, caches and evidence.
 
+## Phase 3B: provider messaging and realtime
+
+```text
+node scripts/cross-stack/run.cjs run --id UNIQUE-ID --suite phase3b --backend-sha BACKEND-40HEX --frontend-sha FRONTEND-40HEX --frontend-repo ../renyqo
+node scripts/cross-stack/run.cjs run --id UNIQUE-ID --suite phase3b-focused --backend-sha BACKEND-40HEX --frontend-sha FRONTEND-40HEX --frontend-repo ../renyqo
+```
+
+`phase3b` requires thirty scenarios: the original five rental scenarios, the
+fourteen Phase 3A cohorts and eleven provider-messaging cohorts. `phase3b-focused`
+runs only the eleven messaging scenarios for development; it cannot establish
+combined Phase 3B acceptance alone. Each cohort provisions its own workspace,
+listing, applicant application and open conversation. Fixtures live in
+`container/fixtures/phase3b.cjs`; browser proofs in `/private/phase3b-proof.json`
+are corroborated by `container/observation/phase3b.cjs`.
+
+For authorized, uncommitted product corrections, add `--backend-overlay working-tree`.
+The immutable Git archive remains the baseline. Only changed/new `src`, `prisma`
+and `test` files are copied over it; deletions are recorded. The manifest lists
+each overlay file and SHA-256, plus hashes of the complete backend and frontend
+build contexts. No environment files, dependencies or ignored evidence are copied
+from the working checkout. Acceptance must correspond to those exact inputs;
+earlier results without the product correction cannot certify it.
+If preserved historical networks exhaust Docker's automatic address pools, a
+fresh run may explicitly select `--network-subnet 10.254.224.0/24`. Only canonical
+`10.x.x.0/24` private subnets are accepted. Check existing Docker IPAM and host
+routes for overlap before selection; Docker additionally rejects overlapping
+network allocations. The selection is recorded in the manifest and copied Compose
+fingerprint. The network remains internal, without published ports. This does not
+change daemon defaults or remove historical networks; omission preserves the
+existing automatic allocation behavior.
+
+Task 06 corrects notification context validation during Applicant profile
+revalidation using an additive migration. That operation intentionally spans
+workspaces without installing ordinary tenant context. The trigger reuses the
+existing persisted-activity delivery resolver to validate the exact recipient,
+membership, workspace and listing; it does not broaden membership-directory
+access or omit notifications hidden by RLS. Applied migrations remain unchanged.
+Development and persistent E2E migration deployment is a separate operator action.
+
+Negotiation fixtures use a future daytime slot so a same-day schedule form does
+not cross midnight. Realtime evidence requires a current-document Socket.IO
+acknowledgement for the actor's actual workspace, followed by a persisted domain
+event and an authoritative HTTP refetch. Rental observation permits legitimate
+Provider notifications from earlier Applicant viewing actions while retaining
+exact terminal recipient assertions and canonical recipient-context checks.
+The rental lifecycle also requires scoped Provider lifecycle delivery for exactly
+the five initially ACTIVE applications, excludes both WAITING applications, and
+correlates these terminal events with their persisted outbox transaction. The old
+zero-Provider-event assertion predates Phase 3B and is replaced by this positive
+delivery and negative isolation contract. The suspension cohort retains the
+Agent's listing assignment, so denial cannot pass merely through non-assignment.
+Live revocation is additionally covered by the existing restricted-runtime E2E
+fixture; the browser cohort begins with the suspended membership.
+
 ## Phase 3A: application and viewing lifecycle
 
 ```text

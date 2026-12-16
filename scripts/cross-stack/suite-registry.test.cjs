@@ -21,3 +21,19 @@ test('combined acceptance requires fourteen new scenarios and every original reg
   assert.throws(() => suite('anything'));
   assert.equal(coverage(report([...all, all[0]]), 'phase3a').passed, false);
 });
+test('combined acceptance requires Phase 3B scenarios on top of Phase 3A', () => {
+  const phase3b = suite('phase3b').required;
+  const phase3a = suite('phase3a').required;
+  assert.equal(
+    phase3b.length,
+    phase3a.length + suite('phase3b-focused').required.length,
+  );
+  assert.equal(coverage(report(phase3b), 'phase3b').passed, true);
+  assert.equal(
+    coverage(
+      report(suite('phase3b-focused').required.map((id) => id)),
+      'phase3b-focused',
+    ).passed,
+    true,
+  );
+});

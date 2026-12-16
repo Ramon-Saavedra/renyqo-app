@@ -16,6 +16,14 @@ function localFields(instant) {
     time: `${read('hour')}:${read('minute')}`,
   };
 }
+// Daytime anchor keeps every same-day form (including three counterproposals)
+// clear of midnight in Europe/Berlin, independently of the execution hour.
+function futureSlot(days = 3) {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  date.setUTCHours(9, 0, 0, 0);
+  return date.getTime();
+}
 async function propose(provider, application, startsAt, shortNotice = false) {
   const page = provider.page;
   await page.goto(
@@ -112,4 +120,10 @@ async function representativeViewings(j) {
     ],
   };
 }
-module.exports = { representativeViewings, localFields, propose, accept };
+module.exports = {
+  representativeViewings,
+  localFields,
+  futureSlot,
+  propose,
+  accept,
+};

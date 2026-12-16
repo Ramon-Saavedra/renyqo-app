@@ -17,6 +17,19 @@ const viewingScenarios = [
   'noshow-both',
 ];
 const phase3aScenarios = [...applicationScenarios, ...viewingScenarios];
+const phase3bScenarios = [
+  'team-messaging-thread',
+  'personal-review-dual-member',
+  'realtime-fanout-online',
+  'messaging-tenant-isolation',
+  'membership-revocation',
+  'applicant-privacy',
+  'lifecycle-conversation-sync',
+  'listing-reassignment-recipient',
+  'multi-session-devices',
+  'reconnect-http-resync',
+  'lifecycle-viewing-invalidation',
+];
 const rentalScenarios = [
   'lifecycle',
   'authorization',
@@ -60,6 +73,22 @@ function suite(name = 'infrastructure') {
       scenarios: phase3aScenarios,
       timeoutMs: 900000,
     },
+    phase3b: {
+      match: [...rentalMatch, 'phase3a/*.spec.cjs', 'phase3b/*.spec.cjs'],
+      required: [
+        ...rentalTitles,
+        ...phase3aScenarios.map((id) => `phase3a: ${id}`),
+        ...phase3bScenarios.map((id) => `phase3b: ${id}`),
+      ],
+      scenarios: [...rentalScenarios, ...phase3aScenarios, ...phase3bScenarios],
+      timeoutMs: 1800000,
+    },
+    'phase3b-focused': {
+      match: ['phase3b/*.spec.cjs'],
+      required: phase3bScenarios.map((id) => `phase3b: ${id}`),
+      scenarios: phase3bScenarios,
+      timeoutMs: 1200000,
+    },
   };
   if (!Object.hasOwn(definitions, name)) throw new Error('INVALID_SUITE');
   return definitions[name];
@@ -69,6 +98,7 @@ module.exports = {
   rentalTitles,
   rentalScenarios,
   phase3aScenarios,
+  phase3bScenarios,
   applicationScenarios,
   viewingScenarios,
 };

@@ -4,6 +4,7 @@ const { execFileSync } = require('node:child_process');
 const { randomBytes, createHash } = require('node:crypto');
 const { writeEnv } = require('../local-runtime/env-file.cjs');
 const { storageConfig } = require('../local-runtime/storage-config.cjs');
+const { networkOverlay } = require('./network-subnet.cjs');
 const root = path.resolve(__dirname, '../..');
 const posix = (p) => p.replaceAll('\\', '/');
 function snapshot(repo, revision, target) {
@@ -50,7 +51,12 @@ function prepare(
   frontend,
   frontendRepo,
   suite = 'infrastructure',
+  backendOverlay,
+  networkSubnet,
 ) {
+  const network = networkOverlay(networkSubnet);
+  if (backendOverlay && backendOverlay !== 'working-tree')
+    throw new Error('INVALID_BACKEND_OVERLAY');
   require('../../test/cross-stack/suites.cjs').suite(suite);
   if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(id)) throw new Error('INVALID_RUN_ID');
   const directory = path.join(root, '.tmp/cross-stack', id);
@@ -61,6 +67,12 @@ function prepare(
   const evidence = path.join(directory, 'evidence');
   fs.mkdirSync(evidence);
   snapshot(root, backend, path.join(directory, 'backend'));
+  const productOverlay = backendOverlay
+    ? require('./source-overlay.cjs').workingTreeOverlay(
+        root,
+        path.join(directory, 'backend'),
+      )
+    : [];
   snapshot(frontendRepo, frontend, path.join(directory, 'frontend'));
   const pinnedNode =
     'node:22.23.5-alpine3.23@sha256:6868d4695b947ee120bffaa463fecd68cde370d7bfec92955e7c8ac576b4f475';
@@ -92,6 +104,7 @@ function prepare(
     path.join(root, 'infra/local/compose.yml'),
     path.join(privateDir, 'runtime.yml'),
   );
+  if (network) fs.appendFileSync(path.join(privateDir, 'compose.yml'), network);
   fs.copyFileSync(
     path.join(root, 'infra/local/certificates.py'),
     path.join(privateDir, 'certificates.py'),
@@ -220,6 +233,10 @@ function prepare(
     backend,
     frontend,
     suite,
+    productOverlay,
+    networkSubnet: networkSubnet || null,
+    backendSourceHash: treeHash(path.join(directory, 'backend')),
+    frontendSourceHash: treeHash(path.join(directory, 'frontend')),
     infrastructureHash: treeHash(path.join(directory, 'verification')),
     configurationHash: createHash('sha256')
       .update(

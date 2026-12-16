@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import type { Prisma } from '../generated/prisma/client';
 import type { ProviderRecipientResolver } from '../provider-delivery/provider-recipient-resolver';
 import { NotificationProducer } from './notification-producer.service';
+import type { AppendApplicationActivityInput } from '../applications/application-activity.service';
 
 function fixture(memberIds: string[]) {
   const resolve = jest
@@ -18,6 +19,13 @@ function fixture(memberIds: string[]) {
       findUniqueOrThrow: jest.fn().mockResolvedValue({
         id: 'application',
         listingId: 'listing',
+        applicantId: 'applicant',
+      } as never),
+    },
+    user: {
+      findUniqueOrThrow: jest.fn().mockResolvedValue({
+        role: 'APPLICANT',
+        status: 'ACTIVE',
       } as never),
     },
     viewingWorkflow: { findUnique: jest.fn().mockResolvedValue(null as never) },
@@ -30,7 +38,8 @@ function fixture(memberIds: string[]) {
   };
   return {
     tx,
-    activity: () =>
+    resolve,
+    activity: (input: Partial<AppendApplicationActivityInput> = {}) =>
       new NotificationProducer({
         resolve,
       } as unknown as ProviderRecipientResolver).activity(
@@ -46,12 +55,54 @@ function fixture(memberIds: string[]) {
             appointmentId: 'appointment',
             providerConsideration: 'CONTINUE_CONSIDERING',
           },
+          ...input,
         },
       ),
   };
 }
 
 describe('NotificationProducer team deduplication', () => {
+  it('uses the canonical resolver recipients without a tenant-directory read for system promotion', async () => {
+    const f = fixture(['owner', 'agent']);
+    await f.activity({
+      type: 'APPLICATION_PROMOTED_TO_ACTIVE',
+      actorType: 'SYSTEM',
+      visibility: 'BOTH',
+      metadata: {},
+    });
+    expect(f.resolve.mock.calls[0]?.[0]).toBe(f.tx);
+    expect(f.tx.notification.upsert.mock.calls.map(([args]) => args)).toEqual([
+      expect.objectContaining({
+        create: expect.objectContaining({
+          recipientId: 'applicant',
+          recipientSide: 'APPLICANT',
+          workspaceId: undefined,
+          recipientMembershipId: undefined,
+        }),
+      }),
+      ...['owner', 'agent'].map((id) =>
+        expect.objectContaining({
+          create: expect.objectContaining({
+            recipientId: id,
+            recipientSide: 'PROVIDER',
+            workspaceId: 'workspace',
+            recipientMembershipId: `member-${id}`,
+          }),
+        }),
+      ),
+    ]);
+  });
+  it('does not fan out Applicant-only activities or notify the Applicant actor', async () => {
+    const f = fixture(['owner']);
+    await f.activity({
+      type: 'APPLICATION_REJECTED',
+      actorType: 'APPLICANT',
+      actorUserId: 'applicant',
+      visibility: 'APPLICANT',
+    });
+    expect(f.resolve).not.toHaveBeenCalled();
+    expect(f.tx.notification.upsert).not.toHaveBeenCalled();
+  });
   it('batches existing consideration notifications and preserves individual actor exclusion', async () => {
     const f = fixture(['actor', 'first', 'second', 'third']);
     await f.activity();

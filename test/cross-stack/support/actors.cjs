@@ -18,7 +18,10 @@ async function login(browser, account) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.setDefaultNavigationTimeout(30000);
-  const evidence = require('./realtime-evidence.cjs').capture(page);
+  const evidence = require('./realtime-evidence.cjs').capture(
+    page,
+    account.workspaceId,
+  );
   await page.goto('/login');
   await page.getByLabel(/E-Mail/i).fill(account.email);
   await page.locator('#login-password').fill(account.password);

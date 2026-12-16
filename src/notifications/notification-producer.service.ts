@@ -19,8 +19,6 @@ export class NotificationProducer {
         id: true,
         listingId: true,
         applicantId: true,
-        status: true,
-        activeAt: true,
       },
     });
     // Keep relation reads sequential on the caller's single pg transaction connection.
@@ -45,6 +43,9 @@ export class NotificationProducer {
         input.type.startsWith('VIEWING_') ? 'viewing.read' : 'application.read',
       );
       for (const member of members) {
+        // The persisted-source resolver supplies canonical identities across the
+        // approved profile revalidation boundary. An ordinary membership read
+        // here is tenant-scoped and would silently drop these recipients.
         if (member.userId === input.actorUserId) continue;
         recipients.push({
           id: member.userId,

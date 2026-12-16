@@ -92,7 +92,9 @@ async function build(state, { docker, phase, save }) {
       '/verification/scripts/cross-stack/coverage.test.cjs',
       '/verification/scripts/cross-stack/rental-event-evidence.test.cjs',
       '/verification/scripts/cross-stack/phase3a-observer.test.cjs',
+      '/verification/scripts/cross-stack/phase3b-observer.test.cjs',
       '/verification/scripts/cross-stack/realtime-admission.test.cjs',
+      '/verification/scripts/cross-stack/source-overlay.test.cjs',
     ]);
     await docker(['start', '-a', helper.output.trim()], 'linux-tests');
     state.linuxGuardTestsPassed = true;

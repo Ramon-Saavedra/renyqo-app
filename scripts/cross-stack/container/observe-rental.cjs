@@ -5,6 +5,7 @@ const { Pool } = createRequire('/app/package.json')('pg');
 const { openReadOnly } = require('./observation/access.cjs');
 const { observeRental } = require('./observation/rental.cjs');
 const { observePhase3a } = require('./observation/phase3a.cjs');
+const { observePhase3b } = require('./observation/phase3b.cjs');
 async function main() {
   const url = new URL(process.env.OBSERVER_DATABASE_URL);
   assert.equal(url.hostname, 'db');
@@ -35,8 +36,9 @@ async function main() {
       for (const [file, observe] of [
         ['rental-proof.json', observeRental],
         ['phase3a-proof.json', observePhase3a],
+        ['phase3b-proof.json', observePhase3b],
       ]) {
-        if (nonce === 'offline' && file === 'phase3a-proof.json') continue;
+        if (nonce === 'offline' && file !== 'rental-proof.json') continue;
         const full = '/private/' + file;
         if (!fs.existsSync(full)) {
           if (
@@ -46,7 +48,10 @@ async function main() {
                 .suite(process.env.CROSS_SUITE)
                 .scenarios.includes('lifecycle')) ||
               (file === 'phase3a-proof.json' &&
-                process.env.CROSS_SUITE.startsWith('phase3a')))
+                (process.env.CROSS_SUITE.startsWith('phase3a') ||
+                  process.env.CROSS_SUITE === 'phase3b')) ||
+              (file === 'phase3b-proof.json' &&
+                process.env.CROSS_SUITE.startsWith('phase3b')))
           )
             report.errors.push(file + ' missing');
           continue;
@@ -66,6 +71,15 @@ async function main() {
             );
           } catch {
             report.errors.push('Phase3A coverage incomplete');
+          }
+        if (nonce === 'final' && file === 'phase3b-proof.json')
+          try {
+            assert.deepEqual(
+              proof.scenarios.map((s) => s.name).sort(),
+              require('./suites.cjs').phase3bScenarios.slice().sort(),
+            );
+          } catch {
+            report.errors.push('Phase3B coverage incomplete');
           }
       }
     }

@@ -363,6 +363,8 @@ async function main() {
       options['frontend-sha'],
       path.resolve(options['frontend-repo']),
       options.suite,
+      options['backend-overlay'],
+      options['network-subnet'],
     );
     fs.writeFileSync(
       path.join(state.directory, 'evidence/baseline.json'),
@@ -445,7 +447,9 @@ async function main() {
           'rental-event-evidence',
           'suite-registry',
           'phase3a-observer',
+          'phase3b-observer',
           'realtime-admission',
+          'source-overlay',
         ].map((name) => `/verification/scripts/cross-stack/${name}.test.cjs`),
       ]);
       await docker(

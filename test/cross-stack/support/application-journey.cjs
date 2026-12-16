@@ -55,6 +55,7 @@ async function selectionDialog(provider, listing, application) {
 }
 async function rent(provider, listing, application) {
   const dialog = await selectionDialog(provider, listing, application);
+  await expect.poll(() => provider.evidence.connected).toBe(true);
   const result = provider.page.waitForResponse(
     (r) =>
       r.url().endsWith(`/provider/listings/${listing.id}/rent`) &&

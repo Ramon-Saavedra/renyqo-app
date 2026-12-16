@@ -7,7 +7,11 @@ const {
   watch,
   delivery,
 } = require('../../support/phase3a.cjs');
-const { propose, accept } = require('../../support/viewing-journey.cjs');
+const {
+  propose,
+  accept,
+  futureSlot,
+} = require('../../support/viewing-journey.cjs');
 const {
   fillSchedule,
   cancel,
@@ -19,7 +23,7 @@ test('phase3a: viewing-negotiation', async ({ browser }) => {
   const j = await setup(browser, 'viewing-negotiation');
   try {
     const app = j.applications[0],
-      future = Math.ceil((Date.now() + 3 * 86400000) / 60000) * 60000;
+      future = futureSlot();
     const observed = await watch(j.applicant, app.id);
     const first = await propose(j.provider, app, future);
     const events = await delivery(observed);
@@ -105,7 +109,7 @@ test('phase3a: viewing-replacement-race', async ({ browser }) => {
   const j = await setup(browser, 'viewing-replacement-race');
   try {
     const app = j.applications[0],
-      future = Math.ceil((Date.now() + 3 * 86400000) / 60000) * 60000;
+      future = futureSlot();
     const initialWatch = await watch(j.applicant, app.id);
     const p = await propose(j.provider, app, future);
     const events = await delivery(initialWatch);

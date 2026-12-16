@@ -1,11 +1,16 @@
 const assert = require('node:assert/strict');
+const {
+  assertNotificationContext,
+  membershipsSql,
+} = require('./notification-context.cjs');
 const queries = {
   applications:
     'SELECT id,applicant_id,upper(status::text) status,upper(public_reason::text) public_reason,active_at,withdrawn_at,rejected_at,queue_order::text FROM applications WHERE listing_id=$1::uuid',
   activities:
-    'SELECT aa.id,aa.application_id,upper(aa.type::text) type,upper(aa.actor_type::text) actor_type,upper(aa.visibility::text) visibility,aa.occurred_at,aa.payload FROM application_activities aa JOIN applications a ON a.id=aa.application_id WHERE a.listing_id=$1::uuid',
+    'SELECT aa.id,aa.application_id,upper(aa.type::text) type,upper(aa.actor_type::text) actor_type,upper(aa.visibility::text) visibility,aa.actor_user_id,aa.occurred_at,aa.payload FROM application_activities aa JOIN applications a ON a.id=aa.application_id WHERE a.listing_id=$1::uuid',
   notifications:
-    'SELECT n.id,n.application_id,n.recipient_id,n.source_activity_id,upper(n.type::text) type FROM notifications n WHERE n.listing_id=$1::uuid',
+    'SELECT n.id,n.application_id,n.recipient_id,upper(n.recipient_side::text) recipient_side,n.workspace_id,n.recipient_membership_id,n.source_activity_id,upper(n.type::text) type FROM notifications n WHERE n.listing_id=$1::uuid',
+  memberships: membershipsSql,
   positions:
     'SELECT application_id,position::text,revision FROM application_consideration_positions WHERE listing_id=$1::uuid',
   workflows:
@@ -108,19 +113,10 @@ async function observePhase3a(client, proof, nonce, report) {
               o.type === e.type,
           ),
         );
-      const duplicate = new Set();
-      for (const n of data.notifications) {
-        const key = n.source_activity_id + ':' + n.recipient_id;
-        assert.ok(!duplicate.has(key));
-        duplicate.add(key);
-        assert.notEqual(n.recipient_id, s.providerId);
-      }
-      // Actual recipient policy: no Applicant self-notification, no Provider fan-out.
-      for (const n of data.notifications)
-        assert.equal(
-          n.recipient_id,
-          data.applications.find((a) => a.id === n.application_id).applicant_id,
-        );
+      assertNotificationContext(data);
+      const providerUserIds = [
+        ...new Set(data.memberships.map((m) => m.user_id)),
+      ];
       const notifiable = new Set([
         'APPLICATION_REJECTED',
         'APPLICATION_RESTORED',
@@ -140,17 +136,25 @@ async function observePhase3a(client, proof, nonce, report) {
       for (const activity of data.activities) {
         // Historical prerequisites precede the observed UI journey.
         if (s.history.some((h) => h.id === activity.id)) continue;
-        const expected =
+        if (
+          activity.visibility === 'INTERNAL' ||
+          !notifiable.has(activity.type) ||
+          (activity.type === 'VIEWING_DECLINED' &&
+            activity.payload?.counterproposal)
+        )
+          continue;
+        let expected = 0;
+        if (
           activity.actor_type !== 'APPLICANT' &&
-          activity.visibility !== 'PROVIDER' &&
-          activity.visibility !== 'INTERNAL' &&
-          notifiable.has(activity.type) &&
-          !(
-            activity.type === 'VIEWING_DECLINED' &&
-            activity.payload?.counterproposal
-          )
-            ? 1
-            : 0;
+          activity.visibility !== 'PROVIDER'
+        )
+          expected += 1;
+        if (activity.visibility !== 'APPLICANT') {
+          for (const userId of providerUserIds) {
+            if (userId === activity.actor_user_id) continue;
+            expected += 1;
+          }
+        }
         assert.equal(
           data.notifications.filter((n) => n.source_activity_id === activity.id)
             .length,
