@@ -16,6 +16,9 @@ const {
   reconnect,
 } = require('../support/notifications.cjs');
 const { terminal, history, saveProof } = require('../support/rental-proof.cjs');
+const {
+  assertProviderLifecycleEvents,
+} = require('../support/realtime-evidence.cjs');
 test('phase2: rental lifecycle, privacy, viewings and online/offline delivery', async ({
   browser,
 }) => {
@@ -51,7 +54,27 @@ test('phase2: rental lifecycle, privacy, viewings and online/offline delivery', 
       startsAt: new Date(viewing.startsAt).toISOString(),
       boundaryWaitMs: Date.now() - waitedAt,
     });
+    const providerEventIndex = provider.evidence.events.length;
     await rent(provider, listing, applications[2]);
+    const activeIds = applications
+      .filter((a) => a.status === 'ACTIVE')
+      .map((a) => a.id);
+    await expect
+      .poll(() =>
+        [
+          ...new Set(
+            provider.evidence.events
+              .slice(providerEventIndex)
+              .map((e) => e.applicationId),
+          ),
+        ].sort(),
+      )
+      .toEqual([...activeIds].sort());
+    const providerEvents = assertProviderLifecycleEvents(
+      provider.evidence.events.slice(providerEventIndex),
+      { ...provider.account, listingId: listing.id },
+      activeIds,
+    );
     const notifications = [],
       events = [];
     for (const i of online) {
@@ -69,6 +92,8 @@ test('phase2: rental lifecycle, privacy, viewings and online/offline delivery', 
       name: j.name,
       listingId: listing.id,
       providerId: provider.account.id,
+      providerMembershipId: provider.account.membershipId,
+      providerEvents,
       selectedId: applications[2].id,
       applications: applications.map((a, i) => ({
         id: a.id,
@@ -105,6 +130,8 @@ test('phase2: rental lifecycle, privacy, viewings and online/offline delivery', 
       applicants[i] = reconnected.actor;
     }
     await terminal(j, applications[2].id, {
+      providerMembershipId: provider.account.membershipId,
+      providerEvents,
       historyIds,
       historyBaseline,
       viewings: viewing.expected,
@@ -124,7 +151,11 @@ test('phase2: rental lifecycle, privacy, viewings and online/offline delivery', 
         await mutate(late, `/listings/${listing.id}/apply`, {}, 'post')
       ).status(),
     ).toBe(404);
-    expect(provider.evidence.events).toHaveLength(0);
+    assertProviderLifecycleEvents(
+      provider.evidence.events.slice(providerEventIndex),
+      { ...provider.account, listingId: listing.id },
+      activeIds,
+    );
     checkpoint(j.name, 'rental-lifecycle-browser-complete', {
       listingId: listing.id,
       selectedId: applications[2].id,

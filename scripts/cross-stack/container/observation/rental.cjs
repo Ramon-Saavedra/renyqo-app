@@ -1,5 +1,9 @@
 const assert = require('node:assert/strict');
 const { assertRentalEvent } = require('../rental-event-evidence.cjs');
+const {
+  assertNotificationContext,
+  membershipsSql,
+} = require('./notification-context.cjs');
 async function observeRental(client, proof, nonce, report) {
   if (nonce === 'final')
     assert.deepEqual(proof.scenarios.map((s) => s.name).sort(), [
@@ -13,7 +17,7 @@ async function observeRental(client, proof, nonce, report) {
     assert.match(scenario.listingId, /^[a-f0-9-]{36}$/);
     const listing = (
       await client.query(
-        'SELECT id,status,rented_at FROM listings WHERE id=$1::uuid',
+        'SELECT id,status,rented_at,workspace_id FROM listings WHERE id=$1::uuid',
         [scenario.listingId],
       )
     ).rows[0];
@@ -73,10 +77,16 @@ async function observeRental(client, proof, nonce, report) {
     );
     const notifications = (
       await client.query(
-        'SELECT id,recipient_id,source_activity_id,upper(type::text) type,created_at FROM notifications WHERE listing_id=$1::uuid',
+        'SELECT id,application_id,recipient_id,upper(recipient_side::text) recipient_side,workspace_id,recipient_membership_id,source_activity_id,upper(type::text) type,created_at FROM notifications WHERE listing_id=$1::uuid',
         [listing.id],
       )
     ).rows;
+    const memberships = (await client.query(membershipsSql, [listing.id])).rows;
+    assertNotificationContext({
+      applications: apps,
+      notifications,
+      memberships,
+    });
     for (const activity of terminal) {
       const app = apps.find((a) => a.id === activity.application_id);
       const matching = notifications.filter(
@@ -110,9 +120,40 @@ async function observeRental(client, proof, nonce, report) {
         terminal.find((a) => a.application_id === event.applicationId),
       );
     }
+    if (scenario.name === 'lifecycle' && nonce === 'final') {
+      const expectedIds = scenario.applications
+        .filter((a) => a.initialStatus === 'ACTIVE')
+        .map((a) => a.id)
+        .sort();
+      assert.deepEqual(
+        [
+          ...new Set(
+            (scenario.providerEvents || []).map((e) => e.applicationId),
+          ),
+        ].sort(),
+        expectedIds,
+      );
+      const member = memberships.find(
+        (m) => m.id === scenario.providerMembershipId,
+      );
+      assert.ok(member);
+      assert.equal(member.user_id, scenario.providerId);
+      for (const event of scenario.providerEvents) {
+        assert.equal(event.workspaceId, listing.workspace_id);
+        assert.equal(event.membershipId, member.id);
+        assertRentalEvent(
+          event,
+          outbox.find((o) => o.id === event.eventId),
+          terminal.find((a) => a.application_id === event.applicationId),
+        );
+      }
+    }
     assert.equal(
-      notifications.filter((n) => n.recipient_id === scenario.providerId)
-        .length,
+      notifications.filter(
+        (n) =>
+          terminal.some((a) => a.id === n.source_activity_id) &&
+          n.recipient_id === scenario.providerId,
+      ).length,
       0,
     );
     const workflows = (

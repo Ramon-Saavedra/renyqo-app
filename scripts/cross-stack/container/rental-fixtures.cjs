@@ -92,8 +92,14 @@ async function provision(prisma, pool, deps) {
     }
     manifest.scenarios[scenario] = actors;
   }
-  if (process.env.CROSS_SUITE.startsWith('phase3a'))
+  const suiteName = process.env.CROSS_SUITE;
+  const needsPhase3a =
+    suiteName.startsWith('phase3a') || suiteName === 'phase3b';
+  const needsPhase3b = suiteName.startsWith('phase3b');
+  if (needsPhase3a)
     await require('./fixtures/phase3a.cjs').provision(prisma, deps, manifest);
+  if (needsPhase3b)
+    await require('./fixtures/phase3b.cjs').provision(prisma, deps, manifest);
   // This identity exists only in this disposable database. BYPASSRLS permits
   // observations across the synthetic workspaces; table ACLs grant SELECT only.
   const observer = new URL(process.env.OBSERVER_DATABASE_URL);
@@ -125,7 +131,7 @@ async function provision(prisma, pool, deps) {
     );
     await pool.query('GRANT USAGE ON SCHEMA public TO cross_stack_observer');
     await pool.query(
-      'GRANT SELECT ON listings, applications, application_activities, notifications, viewing_workflows, viewing_proposals, viewing_appointments, application_viewings, application_consideration_positions, outbox_events TO cross_stack_observer',
+      'GRANT SELECT ON listings, applications, application_activities, notifications, viewing_workflows, viewing_proposals, viewing_appointments, application_viewings, application_consideration_positions, outbox_events, workspace_memberships TO cross_stack_observer',
     );
     await pool.query('CREATE SCHEMA cross_stack');
     await pool.query(
@@ -141,9 +147,13 @@ async function provision(prisma, pool, deps) {
       'GRANT SELECT ON cross_stack.run_identity TO cross_stack_observer',
     );
   }
-  if (process.env.CROSS_SUITE.startsWith('phase3a'))
+  if (needsPhase3a)
     await pool.query(
       'GRANT SELECT ON listing_events, application_viewing_outcomes, application_viewing_interests, application_no_show_consequences, viewing_command_receipts, application_eligibility_assessments, application_eligibility_checks TO cross_stack_observer',
+    );
+  if (needsPhase3b)
+    await pool.query(
+      'GRANT SELECT ON application_conversations, application_messages, conversation_member_read_states TO cross_stack_observer',
     );
   fs.writeFileSync('/fixture/actors.json', JSON.stringify(manifest), {
     mode: 0o600,
