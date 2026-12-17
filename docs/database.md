@@ -167,7 +167,7 @@ The suite clears this dedicated database between tests. The database name must b
 
 `npx prisma migrate deploy` is not an E2E command. Prisma selects `MIGRATION_DATABASE_URL` when it is present and otherwise `DATABASE_URL`. In `.env.example`, that administrator URL identifies the development database on port 5433. CI has no migration URL, so Prisma uses its fresh `DATABASE_URL`.
 
-For the persistent local E2E database, start the existing Compose service and use the dedicated commands:
+For the persistent local E2E database, start the existing Compose service and use the dedicated commands. `docker-compose.e2e.yml` publishes PostgreSQL on `127.0.0.1:5434` only, matching the `localhost` URL contract and keeping the service off wildcard host bindings.
 
 ```bash
 docker compose -f docker-compose.e2e.yml up -d

@@ -2,7 +2,7 @@ services:
   e2e-db:
     image: postgres:16-alpine
     ports:
-      - '5434:5432'
+      - '127.0.0.1:5434:5432'
     environment:
       POSTGRES_USER: renyqo
       POSTGRES_PASSWORD: renyqo_dev
