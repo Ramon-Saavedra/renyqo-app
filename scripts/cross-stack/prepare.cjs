@@ -75,7 +75,7 @@ function prepare(
     : [];
   snapshot(frontendRepo, frontend, path.join(directory, 'frontend'));
   const pinnedNode =
-    'node:22.23.5-alpine3.23@sha256:6868d4695b947ee120bffaa463fecd68cde370d7bfec92955e7c8ac576b4f475';
+    'node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400';
   const dockerfile = fs
     .readFileSync(path.join(directory, 'backend/Dockerfile'), 'utf8')
     .replaceAll('node:22-alpine', pinnedNode);

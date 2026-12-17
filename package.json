@@ -6,7 +6,8 @@
   "private": true,
   "license": "UNLICENSED",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.24.0 <23",
+    "npm": ">=10.0.0"
   },
   "overrides": {
     "fast-uri": "^3.1.9",
@@ -104,7 +105,7 @@
     "@types/express-session": "^1.19.0",
     "@types/jest": "^30.0.0",
     "@types/multer": "^2.3.0",
-    "@types/node": "^26.6.12",
+    "@types/node": "^22.19.0",
     "@types/passport": "^1.0.17",
     "@types/passport-local": "^1.0.38",
     "@types/pg": "^8.23.1",

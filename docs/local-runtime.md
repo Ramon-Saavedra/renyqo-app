@@ -1,7 +1,7 @@
 # Permanent local runtime
 
 Run `npm run local:runtime -- <command> [profile]` from this backend checkout.
-Requirements: Node 22+, installed lockfile dependencies, Docker Desktop with WSL2
+Requirements: Node.js 22.24.0+ within the Node 22 LTS line (see `.nvmrc` and `package.json` `engines`), installed lockfile dependencies, Docker Desktop with WSL2
 (or Linux Docker Engine), and Compose with `up --wait`. Historical `.tmp` scripts,
 certificates and settings are never runtime inputs. See the [validation report](local-runtime-validation.md).
 

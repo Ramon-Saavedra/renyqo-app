@@ -36,7 +36,7 @@ business APIs are introduced.
 
 ## Windows and Linux execution
 
-Prerequisites: Git with archive support, `tar`, Node 22, Docker Desktop Linux
+Prerequisites: Git with archive support, `tar`, Node.js 22.24.0 (see `.nvmrc`), Docker Desktop Linux
 containers on Windows (or Docker Engine on Linux), and Docker Compose supporting
 `!reset`, `!override` and `up --wait`. Root repository dependencies must already be
 installed for the coordinator's existing dotenv helper. First builds require

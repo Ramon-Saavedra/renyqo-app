@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '22.24.0'
           cache: 'npm'
       - run: npm ci --no-audit
       - run: npm run format:check
@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '22.24.0'
           cache: 'npm'
       - run: npm ci --no-audit
       - run: npx prisma generate
@@ -57,7 +57,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '22.24.0'
           cache: 'npm'
       - run: npm ci --no-audit
       - run: npx prisma generate
@@ -75,7 +75,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '22.24.0'
           cache: 'npm'
       - run: npm ci --no-audit
       - run: npx prisma generate
@@ -93,7 +93,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '22.24.0'
           cache: 'npm'
       - run: npm ci --no-audit
       - run: npx prisma generate
