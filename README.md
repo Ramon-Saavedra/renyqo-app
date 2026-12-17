@@ -10,7 +10,7 @@ Providers publish listings. Applicants discover published listings, compare them
 - PostgreSQL 16 through Prisma ORM 7 and `@prisma/adapter-pg`
 - Server-side sessions stored in PostgreSQL
 - One codebase, two processes: the HTTP API and a document-verdict worker
-- Node.js 22 production image; local PostgreSQL from Docker Compose
+- Node.js 22.24.0 (LTS line 22) production image; local PostgreSQL from Docker Compose
 
 Document verdict path:
 

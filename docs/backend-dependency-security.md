@@ -5,6 +5,16 @@ validation requirements for the backend security remediation. Package versions
 and integrity hashes are recorded in package-lock.json; runtime installation is
 defined by the Dockerfile.
 
+## Node.js and TypeScript toolchain
+
+| Topic                | Policy                                                                                                                                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js release line | 22 LTS only (no Node 23+ in CI, local-runtime, or Docker).                                                                                                                                      |
+| Pinned runtime       | **22.24.0** — `.nvmrc`, `package.json` `engines.node` (`>=22.24.0 <23`), GitHub Actions `node-version`, and `Dockerfile` / migration image base digest (cross-stack rewrites use the same pin). |
+| `@types/node`        | Major **22** aligned with the runtime; do not use `@types/node@26` while executing on Node 22.                                                                                                  |
+| TypeScript           | `typescript@^5.7` (backend); Nest/Prisma Jest configs unchanged unless a compatibility defect is confirmed.                                                                                     |
+| Upgrades             | Change pin, CI, Docker, and `.nvmrc` in one remediation; validate Prisma generate, unit/e2e samples, Docker migrate + API targets, and audit commands below.                                    |
+
 ## Vulnerabilities and dependency changes
 
 | Package           | Main baseline                  | Corrected | Reason                                                                                                                                                                                               |

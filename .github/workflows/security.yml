@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '22.24.0'
           cache: 'npm'
       - run: npm audit --package-lock-only --omit=dev --audit-level=high
 
