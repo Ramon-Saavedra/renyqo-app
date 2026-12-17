@@ -53,7 +53,10 @@ Password recovery uses Amazon SES. Production deployments require Amazon SES con
 
 ## Dependency audit
 
-Production dependencies are audited on every CI run. Development-only vulnerabilities (from tooling such as Jest, ESLint, @nestjs/cli) do not expose the production application and are tracked separately.
+Production dependencies are audited on every CI run. Development-only findings
+from tooling such as Jest, ESLint and @nestjs/cli are reviewed separately,
+including whether untrusted source, manifests or build inputs can reach the
+affected operation. Development classification is not a blanket security waiver.
 
 ```bash
 npm run audit:prod
@@ -61,7 +64,14 @@ npm run audit:prod
 
 This script checks production dependencies only and exits with a non-zero code if any high or critical vulnerability is found.
 
-Development-only advisories confined to tooling such as `jest` and `eslint` are tracked separately from production. Those tools process source code, not untrusted user input.
+Dependency changes also require a full `npm audit`, lockfile inspection and
+comparison with the actual production installation. The `--omit=dev` CI gate is
+a dependency-scope selection, not an advisory allowlist. Maintainer advisories
+may precede scanner coverage: the Phase 03B mysql2 review found such a case.
+See [Backend dependency security](backend-dependency-security.md) for the override
+rationale, exact corrections, runtime omission flags and validation requirements.
+No advisory exclusions or vulnerability allowlist are configured in these npm
+audit commands or the Security workflow.
 
 ## Main branch protection
 
