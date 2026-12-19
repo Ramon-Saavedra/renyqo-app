@@ -5,6 +5,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { parseBoundedIntEnv } from '../config/env-parsers';
 import { ViewingWorkflowExpiryService } from './viewing-workflow-expiry.service';
 
 @Injectable()
@@ -27,17 +28,19 @@ export class ViewingExpiryScheduler implements OnModuleInit, OnModuleDestroy {
       enabled === undefined
         ? (config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) !== 'test'
         : enabled === 'true';
-    this.intervalMs = integer(
+    this.intervalMs = parseBoundedIntEnv(
       config.get<string>('VIEWING_EXPIRY_INTERVAL_MS'),
       30000,
       1000,
       3600000,
+      'Viewing expiry interval',
     );
-    this.batchSize = integer(
+    this.batchSize = parseBoundedIntEnv(
       config.get<string>('VIEWING_EXPIRY_BATCH_SIZE'),
       50,
       1,
       500,
+      'Viewing expiry batch size',
     );
   }
   onModuleInit() {
@@ -66,23 +69,4 @@ export class ViewingExpiryScheduler implements OnModuleInit, OnModuleDestroy {
     if (this.timer) clearTimeout(this.timer);
     await this.inFlight;
   }
-}
-function integer(
-  value: string | undefined,
-  fallback: number,
-  min: number,
-  max: number,
-) {
-  if (value === undefined) return fallback;
-  const parsed = Number(value);
-  if (
-    !/^\d+$/.test(value) ||
-    !Number.isSafeInteger(parsed) ||
-    parsed < min ||
-    parsed > max
-  )
-    throw new Error(
-      `Viewing expiry configuration must be an integer between ${min} and ${max}`,
-    );
-  return parsed;
 }

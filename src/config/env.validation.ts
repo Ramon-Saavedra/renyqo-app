@@ -1,4 +1,5 @@
 import { plainToInstance } from 'class-transformer';
+import { collectOperationalEnvErrors } from './operational-env.validation';
 import {
   IsEnum,
   IsEmail,
@@ -118,6 +119,8 @@ export function validateEnv(
   if (sesError) {
     messages.push(sesError);
   }
+
+  messages.push(...collectOperationalEnvErrors(config));
 
   if (messages.length > 0) {
     throw new Error(`Invalid environment variables:\n${messages.join('\n')}`);
