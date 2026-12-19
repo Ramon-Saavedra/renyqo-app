@@ -25,8 +25,11 @@ import {
   generateCsrfToken,
   revokeCsrfToken,
 } from '../security/csrf/csrf-protection';
+import { AuthAbuseLimit } from './guards/auth-abuse-limit.decorator';
+import { AuthAbuseThrottlerGuard } from './guards/auth-abuse-throttler.guard';
 
 @Controller('auth')
+@UseGuards(AuthAbuseThrottlerGuard)
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
   constructor(
@@ -41,6 +44,7 @@ export class AuthController {
   }
 
   @Post('register')
+  @AuthAbuseLimit('register')
   async register(
     @Body() dto: RegisterDto,
     @Req() req: Request,
@@ -51,6 +55,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @AuthAbuseLimit('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body() dto: LoginDto, @Req() req: Request): Promise<SafeUser> {
     const user = await this.authService.login(dto.email, dto.password);
@@ -59,6 +64,7 @@ export class AuthController {
   }
 
   @Post('forgot-password')
+  @AuthAbuseLimit('forgotPassword')
   @HttpCode(HttpStatus.OK)
   async forgotPassword(
     @Body() dto: ForgotPasswordDto,
@@ -67,6 +73,7 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @AuthAbuseLimit('resetPassword')
   @HttpCode(HttpStatus.OK)
   async resetPassword(
     @Body() dto: ResetPasswordDto,

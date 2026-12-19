@@ -1,10 +1,9 @@
 import { createEligibleApplicantProfile } from './eligible-applicant-fixture';
 import { clearE2EData } from './e2e-cleanup';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { installE2eSessionMiddleware } from './e2e-session-middleware';
 import request, { type Response } from 'supertest';
-import { AppModule } from '../src/app.module';
 import {
   ApplicationRejectionReason,
   ApplicationStatus,
@@ -305,9 +304,7 @@ describe('Applicant Discovery E2E', () => {
   beforeAll(async () => {
     useE2eEnvironment();
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    const moduleRef = await createE2eWorkflowTestingModule().compile();
 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api/v1');

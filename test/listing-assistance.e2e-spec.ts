@@ -1,10 +1,9 @@
 import { clearE2EData } from './e2e-cleanup';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { jest } from '@jest/globals';
 import { installE2eSessionMiddleware } from './e2e-session-middleware';
 import request, { type Response } from 'supertest';
-import { AppModule } from '../src/app.module';
 import type { ListingAssistanceFile } from '../src/listing-assistance/listing-assistance-upload.constants';
 import type {
   AiProvider,
@@ -277,7 +276,7 @@ describe('Listing assistance API E2E', () => {
   beforeAll(async () => {
     useE2eEnvironment();
     providerStub = new OpenAiProviderStub();
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    const moduleRef = await createE2eWorkflowTestingModule()
       .overrideProvider(OpenAiProvider)
       .useValue(providerStub)
       .compile();

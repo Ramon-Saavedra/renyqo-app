@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Server } from 'node:https';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { installE2eSessionMiddleware } from './e2e-session-middleware';
 import { expectSessionAuthSetCookie } from './e2e-session-cookie-expectations';
 import {
@@ -18,7 +18,6 @@ import {
 } from './e2e-wrong-audience';
 import request, { type Response } from 'supertest';
 import { jest } from '@jest/globals';
-import { AppModule } from '../src/app.module';
 import { ApplicationDocumentStorageService } from '../src/application-documents/application-document-storage.service';
 import { ApplicationDocumentFinalizationService } from '../src/application-documents/application-document-finalization.service';
 import { ApplicationDocumentService } from '../src/application-documents/application-document.service';
@@ -134,9 +133,7 @@ describe('Application documents E2E', () => {
     process.env['DOCUMENTS_AWS_ACCOUNT_ID'] = '111122223333';
     process.env['DOCUMENTS_GUARDDUTY_PLAN_ARN'] =
       'arn:aws:guardduty:eu-central-1:111122223333:malware-protection-plan/e2e';
-    const module = await Test.createTestingModule({
-      imports: [AppModule],
-    })
+    const module = await createE2eWorkflowTestingModule()
       .overrideProvider(PrismaService)
       .useValue(
         prismaServiceWithSharedPool(

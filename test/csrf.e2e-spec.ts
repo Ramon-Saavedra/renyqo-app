@@ -17,6 +17,7 @@ import type { Application } from 'express';
 import { afterAll, beforeAll, describe, it, jest } from '@jest/globals';
 import request from 'supertest';
 import { AuthController } from '../src/auth/auth.controller';
+import { AuthAbuseThrottlerGuard } from '../src/auth/guards/auth-abuse-throttler.guard';
 import { AuthService } from '../src/auth/auth.service';
 import { SessionInfrastructureService } from '../src/auth/session/session-infrastructure.service';
 import { RealtimeConnectionsService } from '../src/realtime/realtime-connections.service';
@@ -98,7 +99,10 @@ describe('CSRF HTTP contract', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [CsrfTestModule],
-    }).compile();
+    })
+      .overrideGuard(AuthAbuseThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api/v1');

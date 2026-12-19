@@ -7,14 +7,13 @@ import {
   StreamableFile,
   type INestApplication,
 } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import passport from 'passport';
 import request, { type Response } from 'supertest';
 import type { Application } from 'express';
-import { AppModule } from '../src/app.module';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { SessionInfrastructureService } from '../src/auth/session/session-infrastructure.service';
@@ -120,7 +119,7 @@ export class VerificationWorkflowHarness {
     await this.worker.start();
     const scoped = new URL(url);
     scoped.searchParams.set('options', `-c search_path=${this.schema}`);
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    const module = await createE2eWorkflowTestingModule()
       .overrideProvider(PrismaService)
       .useValue(
         prismaServiceWithSharedPool(this.prisma, this.pool, this.schema),

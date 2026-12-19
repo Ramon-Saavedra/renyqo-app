@@ -6,8 +6,13 @@ describe('Bounded security-link attempt limiter', () => {
       switchToHttp: () => ({
         getRequest: () => ({
           ip: '127.0.0.1',
+          app: { get: () => false },
+          socket: { remoteAddress: '127.0.0.1' },
           path: '/workspace-invitations/accept',
           user: { id },
+        }),
+        getResponse: () => ({
+          setHeader: jest.fn(),
         }),
       }),
     }) as unknown as ExecutionContext;

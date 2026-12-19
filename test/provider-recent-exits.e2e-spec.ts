@@ -1,6 +1,7 @@
 import { clearE2EData } from './e2e-cleanup';
 import { randomUUID } from 'node:crypto';
-import { Test, type TestingModule } from '@nestjs/testing';
+import { type TestingModule } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import {
   afterAll,
   afterEach,
@@ -10,7 +11,6 @@ import {
   expect,
   it,
 } from '@jest/globals';
-import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ApplicationsService } from '../src/applications/applications.service';
 import { ApplicationActivityService } from '../src/applications/application-activity.service';
@@ -69,7 +69,7 @@ describe('Provider recent-exit projection E2E', () => {
   beforeAll(async () => {
     process.env['DATABASE_URL'] = assertDatabase();
     process.env['NODE_ENV'] = 'test';
-    module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    module = await createE2eWorkflowTestingModule().compile();
     await module.init();
     prisma = module.get(PrismaService);
     applications = module.get(ApplicationsService);

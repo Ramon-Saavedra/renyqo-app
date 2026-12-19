@@ -10,6 +10,25 @@ Security is a priority. We follow secure backend practices, validate all inputs,
 
 Public registration only accepts `applicant` and `provider`. Responses from `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, and `GET /api/v1/auth/me` never include `passwordHash`.
 
+**Registration email enumeration (intentional):** `POST /api/v1/auth/register` returns `409` with `Email already in use` when the normalized email is taken. This aids support and sign-in guidance but allows guessing registered addresses. Password recovery and login responses remain neutral (`Invalid credentials`, neutral forgot-password copy). Rate limits apply per IP and per normalized email to throttle bulk enumeration.
+
+Authentication abuse limits use a bounded, process-local store (10,000 buckets,
+failing closed at capacity). Login permits 30 attempts/IP and 20/account per
+15 minutes; registration and recovery permit 10/IP and 5/account per hour;
+password reset permits 30/IP per hour. Blocked requests return 429,
+`AUTH_RATE_LIMITED` and `Retry-After`. Account keys use canonical email addresses
+without storing them in plaintext. Expired blocks release capacity; application
+shutdown clears timers. Separate API replicas do not share these counters, so
+deployment-level abuse controls remain necessary. Production assumes one trusted
+proxy hop; that proxy must overwrite client-supplied forwarding headers and direct
+untrusted access to the API must be prevented.
+
+Workflow E2E fixtures override only `AuthAbuseThrottlerGuard` through
+`test/e2e-workflow-testing-module.ts` to avoid exhausting shared loopback quotas.
+The dedicated `auth-http-security.e2e-spec.ts` uses the real guard/storage; action
+throttling, authorization and workflow assertions remain enabled. Production has
+no environment flag that disables authentication abuse protection.
+
 ## Session authentication
 
 The API uses session authentication with `express-session`, `connect-pg-simple`, `passport`, and `passport-local`. Passwords are hashed with `bcrypt` and are never stored in plain text.
@@ -17,6 +36,10 @@ The API uses session authentication with `express-session`, `connect-pg-simple`,
 `SESSION_SECRET` is required and must be at least 32 characters. `FRONTEND_URL` is required in production. It is the allowed frontend origin for CORS and CSRF Origin/Referer validation. Production bootstrap fails if it is unset.
 
 A successful password reset updates the stored password hash and invalidates existing sessions. Reset-token storage, expiry, and the forgot-password response are documented in [API](api.md#auth).
+
+## HTTP security headers
+
+The API sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` disabling sensitive device APIs, and a restrictive JSON `Content-Security-Policy` (`default-src 'none'; frame-ancestors 'none'`). When production is configured with an `https://` `FRONTEND_URL`, responses also include `Strict-Transport-Security` with a one-year max age. TLS termination at the gateway or load balancer must preserve HTTPS semantics before the API enables HSTS.
 
 ## CSRF and origin handling
 
@@ -36,10 +59,27 @@ Public listing discovery never exposes `providerId`, `showExactAddress`, Cloudin
 
 Personalized listing responses use `Vary: Cookie` and `Cache-Control: private, no-store, must-revalidate` to prevent shared-cache leakage of applicant-specific data. See [API](api.md#public-listing-discovery).
 
+## Production edge deployment and trust proxy
+
+In production the API enables Express `trust proxy` with value `1` (exactly one trusted reverse-proxy hop). Rate limiting and security-link traffic use `req.ip` in that mode so the client address reflects the value set by the ingress proxy, not arbitrary `X-Forwarded-For` chains from the Internet.
+
+**Deployment requirements:**
+
+- Terminate TLS at a reverse proxy or load balancer and forward HTTP to the API over a private network path.
+- Do **not** expose the API listener on the public internet. Only the proxy tier may reach the API port. If browsers or untrusted networks could connect directly while `trust proxy` is enabled, clients could supply forged forwarded headers and skew IP-based limits.
+- Configure the proxy to append or set the client IP for the single trusted hop (for example `X-Forwarded-For` / `Forwarded` handling appropriate to your platform) and strip client-originated spoof headers at the edge.
+- Keep `FRONTEND_URL` aligned with the browser-facing site origin; CORS and CSRF Origin/Referer checks remain authoritative regardless of proxy configuration.
+
+Non-production environments leave `trust proxy` disabled; forwarded headers are ignored and `remoteAddress` is used instead.
+
 ## Rate limits
 
 Configured and documented rate limits use in-memory storage per backend process unless a shared throttler storage is configured:
 
+- Authentication abuse (`POST /api/v1/auth/login`, `register`, `forgot-password`, `reset-password`): independent IP and normalized-email buckets per route class. Responses return `429` with `code: "AUTH_RATE_LIMITED"` and `Retry-After`. Limits are per backend process; configure shared throttler storage before horizontal scaling. Trusted client IP derivation honours Express `trust proxy` in production only; forwarded headers are ignored when proxy trust is disabled.
+- Shared in-memory limiter storage (`InMemoryRateLimitStorage`) enforces a hard cap of **10,000** distinct bucket keys per process. Expired buckets are evicted on demand; when the cap is reached and no expired entries remain, new keys fail closed (`429` / blocked) until capacity frees up. Account buckets use the same store; each lockout window expires independently and does not accumulate permanent bans across cycles.
+- Security-link traffic (invitations, verification resend): in-memory limiter per client IP, actor and path with the same **10,000** bucket hard upper bound.
+- Email verification resend: database-backed cooldown per authenticated user in addition to the security-link limiter on the HTTP route.
 - AI extraction: in-memory counters keyed by authenticated Provider ID. Limits apply per process instance, not globally across multiple replicas. Use a shared throttler storage before relying on these limits in a multi-replica deployment.
 - Application apply/withdraw: keyed by authenticated applicant and listing. Four actions per 60 seconds; the fifth returns `429` with `code: "APPLICATION_ACTION_RATE_LIMITED"`. See [Application lifecycle](application-lifecycle.md#application-action-rate-limit).
 - Provider reject/restore cooldown: `429` with `code: "PROVIDER_CURATION_RATE_LIMITED"` when a provider curation event for the same application happened within the last 60 seconds.
@@ -91,4 +131,4 @@ The repository currently has one authorized maintainer, so pull requests require
 
 ## Docker CI
 
-The GitHub Actions `docker-build` check runs for pull requests targeting `main` and pushes to `main`. It uses Docker Buildx with GitHub Actions cache, builds the image without registry authentication or image push, and starts the container against a temporary PostgreSQL service with `NODE_ENV=test` before calling `/api/v1/health`. It does not deploy and does not use AWS secrets.
+The GitHub Actions `docker-build` check runs for pull requests targeting `main` and pushes to `main`. It uses Docker Buildx with GitHub Actions cache, builds the image without registry authentication or image push, and starts the container against a temporary PostgreSQL service with `NODE_ENV=production` and a restricted application login before calling `/api/v1/health` and `/api/v1/ready`. It does not deploy and does not use AWS secrets.

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Server } from 'node:https';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { installE2eSessionMiddleware } from './e2e-session-middleware';
 import { expectSessionAuthSetCookie } from './e2e-session-cookie-expectations';
 import {
@@ -16,7 +16,6 @@ import {
 import request, { type Response } from 'supertest';
 import { jest } from '@jest/globals';
 import { ViewingClock } from '../src/application-viewings/application-viewing.policy';
-import { AppModule } from '../src/app.module';
 import { ApplicationActivityService } from '../src/applications/application-activity.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { runSerializableTransaction } from '../src/prisma/run-serializable-transaction';
@@ -98,9 +97,7 @@ describe('Viewing workflow commands E2E', () => {
     process.env['SESSION_SECRET'] =
       'e2e-session-secret-at-least-thirty-two-characters';
     process.env['FRONTEND_URL'] = 'http://localhost:3001';
-    const module = await Test.createTestingModule({
-      imports: [AppModule],
-    })
+    const module = await createE2eWorkflowTestingModule()
       .overrideProvider(ViewingClock)
       .useValue({ now: () => now })
       .compile();

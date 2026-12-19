@@ -1,9 +1,8 @@
 import type { ProviderOperation } from '../src/provider-authorization/operations/provider-operation';
 import { randomUUID } from 'node:crypto';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { NotFoundException, type INestApplication } from '@nestjs/common';
 import type { Prisma } from '../src/generated/prisma/client';
-import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import {
   ApplicationListingAccess,
@@ -40,7 +39,7 @@ describe('Attention result scope revalidation through restricted runtime', () =>
     await f.start();
     for (let i = 0; i < 7; i++) workspaces.push(await f.organization());
     await f.activateApplication();
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    const module = await createE2eWorkflowTestingModule()
       .overrideProvider(PrismaService)
       .useValue(
         prismaServiceWithSharedPool(

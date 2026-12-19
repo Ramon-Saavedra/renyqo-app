@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { admitFixtureAgent } from './invitation-admission.fixture';
 import { readFileSync } from 'node:fs';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { type INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { prismaServiceWithSharedPool } from './e2e-prisma-override';
 import { installE2eSessionMiddleware } from './e2e-session-middleware';
@@ -34,7 +33,7 @@ describe('Session-authoritative workspace discovery through restricted login', (
     );
     process.env['SESSION_SECRET'] =
       'workspace-discovery-e2e-session-secret-at-least-32';
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    const module = await createE2eWorkflowTestingModule()
       .overrideProvider(PrismaService)
       .useValue(
         prismaServiceWithSharedPool(

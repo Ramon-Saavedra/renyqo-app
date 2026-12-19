@@ -7,6 +7,7 @@ import { Role, UserStatus } from '../generated/prisma/enums';
 import type { SafeUser } from '../users/types/safe-user.type';
 import { RealtimeConnectionsService } from '../realtime/realtime-connections.service';
 import { AuthController } from './auth.controller';
+import { AuthAbuseThrottlerGuard } from './guards/auth-abuse-throttler.guard';
 import { AuthService } from './auth.service';
 import { SessionInfrastructureService } from './session/session-infrastructure.service';
 import { LoginDto } from './dto/login.dto';
@@ -102,7 +103,10 @@ describe('AuthController', () => {
           },
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(AuthAbuseThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<AuthController>(AuthController);
     authService = module.get(AuthService);

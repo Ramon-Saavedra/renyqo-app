@@ -1,8 +1,7 @@
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ListingWorkspaceFixture } from './listing-workspace.fixture';
 import { prismaServiceWithSharedPool } from './e2e-prisma-override';
@@ -30,7 +29,7 @@ export class CapabilityFixture {
     await this.db.activateApplication();
     process.env['SESSION_SECRET'] =
       'capability-http-secret-at-least-thirty-two-characters';
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    const module = await createE2eWorkflowTestingModule()
       .overrideProvider(PrismaService)
       .useValue(
         prismaServiceWithSharedPool(
