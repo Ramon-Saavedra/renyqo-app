@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
 import { ApplicationLifecycleService } from '../src/applications/application-lifecycle.service';
 import { ProviderApplicationCurationService } from '../src/applications/provider-application-curation.service';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import {
   holdListingRowLockExternal,
   waitForListingLockContention,
@@ -36,7 +36,6 @@ import {
   it,
   jest,
 } from '@jest/globals';
-import { AppModule } from '../src/app.module';
 import { ApplicationActivityService } from '../src/applications/application-activity.service';
 import { REAPPLICATION_COOLDOWN_MS } from '../src/applications/application-admission.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -351,9 +350,7 @@ describe('Application Lifecycle E2E', () => {
   beforeAll(async () => {
     useE2eEnvironment();
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    })
+    const moduleRef = await createE2eWorkflowTestingModule()
       .overrideProvider(CloudinaryService)
       .useValue({
         uploadBuffer: () => Promise.reject(new Error('not available')),

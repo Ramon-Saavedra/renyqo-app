@@ -7,7 +7,7 @@ import {
 
 describe('InMemoryRateLimitStorage', () => {
   it('caps distinct bucket keys and fails closed when the store is full', async () => {
-    const storage = new InMemoryRateLimitStorage(2);
+    const storage = new InMemoryRateLimitStorage({ maxBuckets: 2 });
     const idle = await storage.increment('a', 60_000, 100, 60_000, 'test');
     expect(idle.isBlocked).toBe(false);
     const second = await storage.increment('b', 60_000, 100, 60_000, 'test');
@@ -20,7 +20,7 @@ describe('InMemoryRateLimitStorage', () => {
   it('reclaims capacity after buckets expire', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-    const storage = new InMemoryRateLimitStorage(1);
+    const storage = new InMemoryRateLimitStorage({ maxBuckets: 1 });
     try {
       await storage.increment('a', 1000, 1, 1000, 'test');
       jest.advanceTimersByTime(2000);

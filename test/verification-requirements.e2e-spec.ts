@@ -4,13 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { installE2eSessionMiddleware } from './e2e-session-middleware';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { ConfigService } from '@nestjs/config';
 import request, { type Response } from 'supertest';
-import { AppModule } from '../src/app.module';
 import { PrismaClient, type Prisma } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { prismaServiceWithSharedPool } from './e2e-prisma-override';
@@ -102,7 +101,7 @@ describe('Verification requirement domain (isolated PostgreSQL schema)', () => {
     await worker.start();
     const scoped = new URL(url);
     scoped.searchParams.set('options', `-c search_path=${schema}`);
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    const module = await createE2eWorkflowTestingModule()
       .overrideProvider(PrismaService)
       .useValue(prismaServiceWithSharedPool(prisma, pool, schema))
       .overrideProvider(ConfigService)

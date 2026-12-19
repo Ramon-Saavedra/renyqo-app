@@ -1,5 +1,14 @@
-import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Optional,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import type { ThrottlerStorage } from '@nestjs/throttler';
+import {
+  IN_MEMORY_RATE_LIMIT_OPTIONS,
+  type InMemoryRateLimitModuleOptions,
+} from './in-memory-rate-limit.tokens';
 
 type RateLimitBucket = {
   totalHits: number;
@@ -23,9 +32,15 @@ export class InMemoryRateLimitStorage
 {
   private readonly buckets = new Map<string, RateLimitBucket>();
 
+  private readonly maxBuckets: number;
+
   constructor(
-    private readonly maxBuckets: number = IN_MEMORY_RATE_LIMIT_MAX_BUCKETS,
-  ) {}
+    @Optional()
+    @Inject(IN_MEMORY_RATE_LIMIT_OPTIONS)
+    options?: InMemoryRateLimitModuleOptions | null,
+  ) {
+    this.maxBuckets = options?.maxBuckets ?? IN_MEMORY_RATE_LIMIT_MAX_BUCKETS;
+  }
 
   private isBucketExpired(bucket: RateLimitBucket, now: number): boolean {
     return bucket.expiresAt <= now && bucket.blockedUntil <= now;

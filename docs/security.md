@@ -12,6 +12,23 @@ Public registration only accepts `applicant` and `provider`. Responses from `POS
 
 **Registration email enumeration (intentional):** `POST /api/v1/auth/register` returns `409` with `Email already in use` when the normalized email is taken. This aids support and sign-in guidance but allows guessing registered addresses. Password recovery and login responses remain neutral (`Invalid credentials`, neutral forgot-password copy). Rate limits apply per IP and per normalized email to throttle bulk enumeration.
 
+Authentication abuse limits use a bounded, process-local store (10,000 buckets,
+failing closed at capacity). Login permits 30 attempts/IP and 20/account per
+15 minutes; registration and recovery permit 10/IP and 5/account per hour;
+password reset permits 30/IP per hour. Blocked requests return 429,
+`AUTH_RATE_LIMITED` and `Retry-After`. Account keys use canonical email addresses
+without storing them in plaintext. Expired blocks release capacity; application
+shutdown clears timers. Separate API replicas do not share these counters, so
+deployment-level abuse controls remain necessary. Production assumes one trusted
+proxy hop; that proxy must overwrite client-supplied forwarding headers and direct
+untrusted access to the API must be prevented.
+
+Workflow E2E fixtures override only `AuthAbuseThrottlerGuard` through
+`test/e2e-workflow-testing-module.ts` to avoid exhausting shared loopback quotas.
+The dedicated `auth-http-security.e2e-spec.ts` uses the real guard/storage; action
+throttling, authorization and workflow assertions remain enabled. Production has
+no environment flag that disables authentication abuse protection.
+
 ## Session authentication
 
 The API uses session authentication with `express-session`, `connect-pg-simple`, `passport`, and `passport-local`. Passwords are hashed with `bcrypt` and are never stored in plain text.
@@ -114,4 +131,4 @@ The repository currently has one authorized maintainer, so pull requests require
 
 ## Docker CI
 
-The GitHub Actions `docker-build` check runs for pull requests targeting `main` and pushes to `main`. It uses Docker Buildx with GitHub Actions cache, builds the image without registry authentication or image push, and starts the container against a temporary PostgreSQL service with `NODE_ENV=test` before calling `/api/v1/health`. It does not deploy and does not use AWS secrets.
+The GitHub Actions `docker-build` check runs for pull requests targeting `main` and pushes to `main`. It uses Docker Buildx with GitHub Actions cache, builds the image without registry authentication or image push, and starts the container against a temporary PostgreSQL service with `NODE_ENV=production` and a restricted application login before calling `/api/v1/health` and `/api/v1/ready`. It does not deploy and does not use AWS secrets.

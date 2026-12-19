@@ -7,10 +7,9 @@ import { Pool } from 'pg';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { randomUUID } from 'node:crypto';
 import { Server } from 'node:http';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import request, { type Response } from 'supertest';
 import type { UploadApiResponse } from 'cloudinary';
-import { AppModule } from '../src/app.module';
 import {
   ApplicationStatus,
   ListingStatus,
@@ -380,9 +379,7 @@ describe('Backend API E2E', () => {
     useE2eEnvironment();
 
     cloudinaryStub = new CloudinaryServiceStub();
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    })
+    const moduleRef = await createE2eWorkflowTestingModule()
       .overrideProvider(CloudinaryService)
       .useValue(cloudinaryStub)
       .compile();

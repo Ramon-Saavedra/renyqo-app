@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { admitFixtureAgent } from './invitation-admission.fixture';
 import { setTimeout as waitUntilExpiry } from 'node:timers/promises';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import request, { type Response } from 'supertest';
-import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { prismaServiceWithSharedPool } from './e2e-prisma-override';
 import { installE2eSessionMiddleware } from './e2e-session-middleware';
@@ -69,7 +68,7 @@ describe('Listing assignment public HTTP contracts with restricted application l
     await f.activateApplication();
     process.env['SESSION_SECRET'] =
       'assignment-http-session-secret-at-least-32-characters';
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    const module = await createE2eWorkflowTestingModule()
       .overrideProvider(PrismaService)
       .useValue(
         prismaServiceWithSharedPool(

@@ -8,9 +8,9 @@ import { Server } from 'node:https';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { installE2eSessionMiddleware } from './e2e-session-middleware';
 import request, { type Response } from 'supertest';
-import { AppModule } from '../src/app.module';
 import { PrismaModule } from '../src/prisma/prisma.module';
 import { OutboxModule } from '../src/outbox/outbox.module';
 import { ConversationOutboxEventType } from '../src/outbox/conversation-events';
@@ -95,9 +95,7 @@ describe('Outbox foundation E2E', () => {
       stdio: 'ignore',
       cwd: process.cwd(),
     });
-    const module = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    const module = await createE2eWorkflowTestingModule().compile();
     tlsDirectory = mkdtempSync(join(tmpdir(), 'renyqo-outbox-tls-'));
     const keyPath = join(tlsDirectory, 'key.pem');
     const certPath = join(tlsDirectory, 'cert.pem');

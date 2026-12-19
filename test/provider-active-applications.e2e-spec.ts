@@ -1,9 +1,8 @@
 import { clearE2EData } from './e2e-cleanup';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { installE2eSessionMiddleware } from './e2e-session-middleware';
 import request, { type Response } from 'supertest';
-import { AppModule } from '../src/app.module';
 import {
   ApplicationStatus,
   PetsPolicy,
@@ -343,9 +342,7 @@ describe('Provider ACTIVE applications summary E2E', () => {
   beforeAll(async () => {
     useE2eEnvironment();
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    })
+    const moduleRef = await createE2eWorkflowTestingModule()
       .overrideProvider(CloudinaryService)
       .useValue({
         uploadBuffer: () => Promise.reject(new Error('not available')),

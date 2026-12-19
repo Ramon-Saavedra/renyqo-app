@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import passport from 'passport';
 import request from 'supertest';
 import { Pool } from 'pg';
-import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { SessionInfrastructureService } from '../src/auth/session/session-infrastructure.service';
 import { clearE2EData } from './e2e-cleanup';
@@ -29,9 +28,7 @@ describe('Minimal shared-db registration', () => {
       'e2e-session-secret-at-least-thirty-two-characters';
     process.env['FRONTEND_URL'] = 'http://localhost:3001';
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    const moduleRef = await createE2eWorkflowTestingModule().compile();
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(

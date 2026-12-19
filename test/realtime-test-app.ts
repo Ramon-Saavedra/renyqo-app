@@ -3,11 +3,10 @@ import { ViewingClock } from '../src/application-viewings/application-viewing.po
 import { ValidationPipe } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { sign } from 'cookie-signature';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { ConfigService } from '@nestjs/config';
 import passport from 'passport';
 import { io, type Socket } from 'socket.io-client';
-import { AppModule } from '../src/app.module';
 import { SessionInfrastructureService } from '../src/auth/session/session-infrastructure.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { Role } from '../src/generated/prisma/enums';
@@ -72,7 +71,7 @@ export async function realtimeTestApp(
   });
   process.env['DATABASE_URL'] = database;
   process.env['NODE_ENV'] = 'test';
-  const module = await Test.createTestingModule({ imports: [AppModule] })
+  const module = await createE2eWorkflowTestingModule()
     .overrideProvider(ViewingClock)
     .useValue({ now: () => options.clock?.() ?? new Date() })
     .overrideProvider(ConfigService)

@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { NotFoundException, type INestApplication } from '@nestjs/common';
-import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import type { ProviderActor } from '../src/provider-authorization/provider-listing-access';
 import { ProviderListingAccess } from '../src/provider-authorization/provider-listing-access';
@@ -33,7 +32,7 @@ describe('Overview result scope through restricted runtime', () => {
     await f.start();
     for (let i = 0; i < 12; i++) workspaces.push(await f.organization());
     await f.activateApplication();
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    const module = await createE2eWorkflowTestingModule()
       .overrideProvider(PrismaService)
       .useValue(
         prismaServiceWithSharedPool(

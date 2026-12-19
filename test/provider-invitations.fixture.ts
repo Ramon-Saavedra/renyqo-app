@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import request from 'supertest';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { ConfigService } from '@nestjs/config';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { AppModule } from '../src/app.module';
 import { EmailService } from '../src/email/email.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { prismaServiceWithSharedPool } from './e2e-prisma-override';
@@ -41,7 +40,7 @@ export class InvitationFixture {
       'invitation-e2e-session-secret-at-least-thirty-two-characters';
     process.env['INVITATION_RESEND_COOLDOWN_SECONDS'] = '0';
     process.env['EMAIL_VERIFICATION_COOLDOWN_SECONDS'] = '0';
-    const builder = Test.createTestingModule({ imports: [AppModule] })
+    const builder = createE2eWorkflowTestingModule()
       .overrideProvider(PrismaService)
       .useValue(
         prismaServiceWithSharedPool(

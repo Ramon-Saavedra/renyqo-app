@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Server } from 'node:https';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { createE2eWorkflowTestingModule } from './e2e-workflow-testing-module';
 import { installE2eSessionMiddleware } from './e2e-session-middleware';
 import { expectSessionAuthSetCookie } from './e2e-session-cookie-expectations';
 import {
@@ -44,7 +44,6 @@ import { ViewingWorkflowCommandService } from '../src/application-viewings/viewi
 import { ProviderApplicationCurationService } from '../src/applications/provider-application-curation.service';
 import { PROVIDER_CURATION_COOLDOWN_MS } from '../src/applications/application-lifecycle.constants';
 import { ViewingClock } from '../src/application-viewings/application-viewing.policy';
-import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import {
   ApplicationStatus,
@@ -153,9 +152,7 @@ describe('Application read models E2E', () => {
     process.env['SESSION_SECRET'] =
       'e2e-session-secret-at-least-thirty-two-characters';
     process.env['FRONTEND_URL'] = 'http://localhost:3001';
-    const module = await Test.createTestingModule({
-      imports: [AppModule],
-    })
+    const module = await createE2eWorkflowTestingModule()
       .overrideProvider(OutboxDispatcherService)
       .useValue({})
       .overrideProvider(ViewingClock)
