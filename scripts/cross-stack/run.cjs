@@ -239,6 +239,7 @@ async function start() {
         'readiness',
         'worker',
         'api',
+        ...require('./client-networks.cjs').serviceNames(state.suite),
         'frontend',
         'gateway',
       ],

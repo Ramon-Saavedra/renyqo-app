@@ -92,6 +92,7 @@ function prepare(
   );
   for (const file of [
     'gateway.cjs',
+    'client-proxy.cjs',
     'compose.yml',
     'Dockerfile.frontend',
     'Dockerfile.runner',
@@ -104,7 +105,9 @@ function prepare(
     path.join(root, 'infra/local/compose.yml'),
     path.join(privateDir, 'runtime.yml'),
   );
-  if (network) fs.appendFileSync(path.join(privateDir, 'compose.yml'), network);
+  const composePath = path.join(privateDir, 'compose.yml');
+  if (network) fs.appendFileSync(composePath, network);
+  require('./client-networks.cjs').injectIntoCompose(composePath, suite);
   fs.copyFileSync(
     path.join(root, 'infra/local/certificates.py'),
     path.join(privateDir, 'certificates.py'),
@@ -135,6 +138,14 @@ function prepare(
   fs.copyFileSync(
     path.join(root, 'infra/cross-stack/gateway.cjs'),
     path.join(directory, 'verification/infra/cross-stack/gateway.cjs'),
+  );
+  fs.copyFileSync(
+    path.join(root, 'infra/cross-stack/Dockerfile.runner'),
+    path.join(directory, 'verification/infra/cross-stack/Dockerfile.runner'),
+  );
+  fs.copyFileSync(
+    path.join(root, 'infra/cross-stack/client-proxy.cjs'),
+    path.join(directory, 'verification/infra/cross-stack/client-proxy.cjs'),
   );
   const random = () => randomBytes(32).toString('hex');
   const adminPassword = random();
@@ -226,6 +237,25 @@ function prepare(
     CROSS_RUNNER_IMAGE: `${project}:runner`,
     CROSS_SUITE: suite,
   });
+  const executionSource =
+    require('./execution-source.cjs').captureSuiteExecutionSource(
+      path.join(directory, 'suite'),
+      suite,
+    );
+  fs.writeFileSync(
+    path.join(evidence, 'execution-source.json'),
+    JSON.stringify(executionSource, null, 2),
+  );
+  {
+    require('./overlay-preflight.cjs').assertWorkingTreeOverlayRecorded(
+      root,
+      productOverlay,
+    );
+    require('./overlay-preflight.cjs').assertBackendOverlayApplied(
+      path.join(directory, 'backend'),
+      productOverlay,
+    );
+  }
   const manifest = {
     id,
     project,
@@ -234,6 +264,7 @@ function prepare(
     frontend,
     suite,
     productOverlay,
+    executionSource,
     networkSubnet: networkSubnet || null,
     backendSourceHash: treeHash(path.join(directory, 'backend')),
     frontendSourceHash: treeHash(path.join(directory, 'frontend')),
@@ -244,6 +275,7 @@ function prepare(
           'compose.yml',
           'runtime.yml',
           'gateway.cjs',
+          'client-proxy.cjs',
           'certificates.py',
           'Dockerfile.frontend',
           'Dockerfile.runner',

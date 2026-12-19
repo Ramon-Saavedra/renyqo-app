@@ -9,6 +9,7 @@ const {
   diagnose,
 } = require('./actors.cjs');
 async function setup(browser, name) {
+  require('./client-network.cjs').beginClientCohort(name);
   const accounts = fixture(name),
     contexts = [];
   const provider = await login(browser, accounts.provider);

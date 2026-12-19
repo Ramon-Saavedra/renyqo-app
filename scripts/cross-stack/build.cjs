@@ -94,6 +94,12 @@ async function build(state, { docker, phase, save }) {
       '/verification/scripts/cross-stack/phase3a-observer.test.cjs',
       '/verification/scripts/cross-stack/phase3b-observer.test.cjs',
       '/verification/scripts/cross-stack/realtime-admission.test.cjs',
+      '/verification/scripts/cross-stack/client-networks.test.cjs',
+      '/verification/scripts/cross-stack/client-proxy.test.cjs',
+      '/verification/scripts/cross-stack/execution-source.test.cjs',
+      '/verification/scripts/cross-stack/execution-preflight.test.cjs',
+      '/verification/scripts/cross-stack/overlay-preflight.test.cjs',
+      '/verification/scripts/cross-stack/runner-node.test.cjs',
       '/verification/scripts/cross-stack/source-overlay.test.cjs',
     ]);
     await docker(['start', '-a', helper.output.trim()], 'linux-tests');

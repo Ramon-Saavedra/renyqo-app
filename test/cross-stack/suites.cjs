@@ -73,6 +73,13 @@ function suite(name = 'infrastructure') {
       scenarios: phase3aScenarios,
       timeoutMs: 900000,
     },
+    'phase3a-realtime-repro': {
+      match: ['phase3a/applications.spec.cjs'],
+      grep: 'phase3a: withdraw-active$',
+      required: ['phase3a: withdraw-active'],
+      scenarios: ['withdraw-active'],
+      timeoutMs: 240000,
+    },
     phase3b: {
       match: [...rentalMatch, 'phase3a/*.spec.cjs', 'phase3b/*.spec.cjs'],
       required: [
@@ -81,7 +88,7 @@ function suite(name = 'infrastructure') {
         ...phase3bScenarios.map((id) => `phase3b: ${id}`),
       ],
       scenarios: [...rentalScenarios, ...phase3aScenarios, ...phase3bScenarios],
-      timeoutMs: 1800000,
+      timeoutMs: 1_800_000,
     },
     'phase3b-focused': {
       match: ['phase3b/*.spec.cjs'],

@@ -14,6 +14,7 @@ async function login(browser, account) {
     baseURL: front,
     locale: 'de-DE',
     timezoneId: 'Europe/Berlin',
+    proxy: require('./client-network.cjs').clientProxy(),
   });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
