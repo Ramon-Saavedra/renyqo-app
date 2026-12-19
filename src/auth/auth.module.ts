@@ -14,6 +14,8 @@ import { EmailVerificationService } from './email-verification/email-verificatio
 import { EmailVerificationController } from './email-verification/email-verification.controller';
 import { SecurityLinkPolicy } from '../security/security-link-policy';
 import { SecurityLinkTrafficGuard } from '../security/security-link-traffic.guard';
+import { InMemoryRateLimitStorage } from '../security/in-memory-rate-limit.storage';
+import { AuthAbuseThrottlerGuard } from './guards/auth-abuse-throttler.guard';
 
 @Module({
   imports: [
@@ -28,6 +30,8 @@ import { SecurityLinkTrafficGuard } from '../security/security-link-traffic.guar
     EmailVerificationService,
     SecurityLinkPolicy,
     SecurityLinkTrafficGuard,
+    InMemoryRateLimitStorage,
+    AuthAbuseThrottlerGuard,
     AuthService,
     SessionSerializer,
     PasswordResetTokensRepository,

@@ -4,7 +4,9 @@ import {
   HttpException,
   Injectable,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { resolveHttpClientIp, trustProxyEnabled } from './http-client-ip';
+
 @Injectable()
 export class SecurityLinkTrafficGuard implements CanActivate {
   private readonly buckets = new Map<
@@ -22,18 +24,28 @@ export class SecurityLinkTrafficGuard implements CanActivate {
       typeof actor.id === 'string'
         ? actor.id
         : 'anonymous';
-    const key = `${req.ip}:${actorId}:${req.path}`;
+    const clientIp = resolveHttpClientIp(
+      req,
+      trustProxyEnabled(req.app.get('trust proxy')),
+    );
+    const key = `${clientIp}:${actorId}:${req.path}`;
     if (this.buckets.size >= 10000)
       for (const [k, v] of this.buckets)
         if (v.until <= now) this.buckets.delete(k);
     const old = this.buckets.get(key);
     const bucket =
       old && old.until > now ? old : { until: now + 60000, count: 0 };
-    if (bucket.count >= 30 || (!old && this.buckets.size >= 10000))
+    if (bucket.count >= 30 || (!old && this.buckets.size >= 10000)) {
+      const response = context.switchToHttp().getResponse<Response>();
+      response.setHeader(
+        'Retry-After',
+        Math.max(1, Math.ceil((bucket.until - now) / 1000)),
+      );
       throw new HttpException(
         { code: 'SECURITY_LINK_RATE_LIMITED', message: 'Too many requests' },
         429,
       );
+    }
     bucket.count++;
     this.buckets.set(key, bucket);
     return true;

@@ -7,6 +7,7 @@ import { SessionInfrastructureService } from './auth/session/session-infrastruct
 import { AppModule } from './app.module';
 import { EnvironmentVariables, NodeEnv } from './config/env.validation';
 import { configureCsrfProtection } from './security/csrf/csrf-protection';
+import { createHttpSecurityHeadersMiddleware } from './security/http-security-headers.middleware';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -30,6 +31,13 @@ async function bootstrap() {
     throw new Error('FRONTEND_URL is required in production');
   }
   const frontendUrl = configuredFrontendUrl ?? 'http://localhost:3001';
+  const instance = app.getHttpAdapter().getInstance() as Application;
+
+  instance.use(
+    createHttpSecurityHeadersMiddleware({
+      hsts: isProd && frontendUrl.startsWith('https://'),
+    }),
+  );
 
   app.enableCors({
     origin: frontendUrl,
@@ -37,7 +45,7 @@ async function bootstrap() {
   });
 
   if (isProd) {
-    (app.getHttpAdapter().getInstance() as Application).set('trust proxy', 1);
+    instance.set('trust proxy', 1);
   }
 
   app.use(app.get(SessionInfrastructureService).createMiddleware());
@@ -45,10 +53,7 @@ async function bootstrap() {
 
   app.use(passport.initialize());
   app.use(passport.session());
-  configureCsrfProtection(
-    app.getHttpAdapter().getInstance() as Application,
-    frontendUrl,
-  );
+  configureCsrfProtection(instance, frontendUrl);
 
   await app.listen(port);
 }
