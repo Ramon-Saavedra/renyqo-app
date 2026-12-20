@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 
 function assertNodeRuntime(version = process.version) {
   if (version !== 'v22.24.0')
@@ -24,15 +25,22 @@ function assertPlaywrightConfig(suiteName) {
   assert.equal(config.grep?.source || null, suite.grep || null);
 }
 
-function assertExecutionSource(suiteName) {
-  const expected = JSON.parse(
-    fs.readFileSync('/evidence/execution-source.json', 'utf8'),
-  );
-  require('./execution-source.cjs').verifySuiteExecutionSource(
-    __dirname,
+function assertExecutionSource(
+  suiteName,
+  directory = __dirname,
+  sourceFile = '/execution-source.json',
+) {
+  const bytes = fs.readFileSync(sourceFile);
+  const expected = JSON.parse(bytes.toString('utf8'));
+  const actual = require('./execution-source.cjs').verifySuiteExecutionSource(
+    directory,
     expected,
     suiteName,
   );
+  return {
+    ...actual,
+    manifestSha256: createHash('sha256').update(bytes).digest('hex'),
+  };
 }
 
 function assertBrowserRuntime() {
@@ -47,13 +55,15 @@ function assertBrowserRuntime() {
 function runExecutionPreflight() {
   const suiteName = process.env.CROSS_SUITE || 'infrastructure';
   assertNodeRuntime();
-  assertExecutionSource(suiteName);
+  const source = assertExecutionSource(suiteName);
   assertPlaywrightConfig(suiteName);
   assertBrowserRuntime();
+  return source;
 }
 
 module.exports = {
   runExecutionPreflight,
   assertNodeRuntime,
   assertPlaywrightConfig,
+  assertExecutionSource,
 };

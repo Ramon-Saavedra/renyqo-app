@@ -8,7 +8,8 @@ function save(manifest) {
 }
 function main() {
   save({ mode: 'execution', passed: false, stage: 'runner-initializing' });
-  require('./execution-preflight.cjs').runExecutionPreflight();
+  const executionSource =
+    require('./execution-preflight.cjs').runExecutionPreflight();
   fs.mkdirSync('/private', { recursive: true });
   // Node trusts NODE_EXTRA_CA_CERTS; Chromium trusts this run's CA through NSS.
   fs.mkdirSync('/root/.pki/nssdb', { recursive: true });
@@ -81,6 +82,7 @@ function main() {
     executionExit,
   );
   manifest.runnerNode = process.version;
+  manifest.executionSource = executionSource;
   manifest.playwright = require('@playwright/test/package.json').version;
   manifest.completedAt = new Date().toISOString();
   manifest.suite = process.env.CROSS_SUITE || 'infrastructure';

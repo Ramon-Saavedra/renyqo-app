@@ -54,12 +54,13 @@ function prepare(
   backendOverlay,
   networkSubnet,
 ) {
-  const network = networkOverlay(networkSubnet);
+  networkOverlay(networkSubnet);
   if (backendOverlay && backendOverlay !== 'working-tree')
     throw new Error('INVALID_BACKEND_OVERLAY');
   require('../../test/cross-stack/suites.cjs').suite(suite);
   if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(id)) throw new Error('INVALID_RUN_ID');
   const directory = path.join(root, '.tmp/cross-stack', id);
+  const project = `renyqo-cross-${id}`;
   fs.mkdirSync(directory, { recursive: false });
   const privateDir = path.join(directory, 'private');
   for (const dir of ['certs', 'fixture', 'checks', 'logs', 'browser'])
@@ -80,20 +81,9 @@ function prepare(
     .readFileSync(path.join(directory, 'backend/Dockerfile'), 'utf8')
     .replaceAll('node:22-alpine', pinnedNode);
   fs.writeFileSync(path.join(directory, 'backend/Dockerfile'), dockerfile);
-  // Infrastructure is uncommitted by request; hash its exact copied inputs separately.
-  fs.cpSync(
-    path.join(root, 'scripts/cross-stack/container'),
-    path.join(privateDir, 'checks'),
-    { recursive: true },
-  );
-  fs.copyFileSync(
-    path.join(root, 'test/cross-stack/suites.cjs'),
-    path.join(privateDir, 'checks/suites.cjs'),
-  );
   for (const file of [
     'gateway.cjs',
     'client-proxy.cjs',
-    'compose.yml',
     'Dockerfile.frontend',
     'Dockerfile.runner',
   ])
@@ -105,48 +95,24 @@ function prepare(
     path.join(root, 'infra/local/compose.yml'),
     path.join(privateDir, 'runtime.yml'),
   );
-  const composePath = path.join(privateDir, 'compose.yml');
-  if (network) fs.appendFileSync(composePath, network);
-  require('./client-networks.cjs').injectIntoCompose(composePath, suite);
+  require('./execution-inputs.cjs').writeComposeOverlay(
+    root,
+    path.join(privateDir, 'compose.yml'),
+    suite,
+    networkSubnet,
+  );
   fs.copyFileSync(
     path.join(root, 'infra/local/certificates.py'),
     path.join(privateDir, 'certificates.py'),
   );
-  fs.cpSync(
-    path.join(root, 'test/cross-stack'),
-    path.join(directory, 'suite'),
-    { recursive: true },
-  );
-  fs.copyFileSync(
-    path.join(privateDir, 'Dockerfile.runner'),
-    path.join(directory, 'suite/Dockerfile'),
-  );
-  fs.cpSync(
-    path.join(root, 'scripts/cross-stack'),
-    path.join(directory, 'verification/scripts/cross-stack'),
-    { recursive: true },
-  );
-  fs.cpSync(
-    path.join(root, 'test/cross-stack'),
-    path.join(directory, 'verification/test/cross-stack'),
-    { recursive: true },
-  );
-  const project = `renyqo-cross-${id}`;
-  fs.mkdirSync(path.join(directory, 'verification/infra/cross-stack'), {
-    recursive: true,
-  });
-  fs.copyFileSync(
-    path.join(root, 'infra/cross-stack/gateway.cjs'),
-    path.join(directory, 'verification/infra/cross-stack/gateway.cjs'),
-  );
-  fs.copyFileSync(
-    path.join(root, 'infra/cross-stack/Dockerfile.runner'),
-    path.join(directory, 'verification/infra/cross-stack/Dockerfile.runner'),
-  );
-  fs.copyFileSync(
-    path.join(root, 'infra/cross-stack/client-proxy.cjs'),
-    path.join(directory, 'verification/infra/cross-stack/client-proxy.cjs'),
-  );
+  const { executionSource, executionSourceFile } =
+    require('./execution-inputs.cjs').snapshotExecutionInputs(
+      root,
+      directory,
+      suite,
+      path.join(privateDir, 'checks'),
+      path.join(evidence, 'execution-source.json'),
+    );
   const random = () => randomBytes(32).toString('hex');
   const adminPassword = random();
   const admin = `postgresql://renyqo:${adminPassword}@db:5432/renyqo_e2e`;
@@ -236,16 +202,8 @@ function prepare(
     CROSS_FRONTEND_IMAGE: `${project}:frontend`,
     CROSS_RUNNER_IMAGE: `${project}:runner`,
     CROSS_SUITE: suite,
+    CROSS_EXECUTION_SOURCE: posix(executionSourceFile),
   });
-  const executionSource =
-    require('./execution-source.cjs').captureSuiteExecutionSource(
-      path.join(directory, 'suite'),
-      suite,
-    );
-  fs.writeFileSync(
-    path.join(evidence, 'execution-source.json'),
-    JSON.stringify(executionSource, null, 2),
-  );
   {
     require('./overlay-preflight.cjs').assertWorkingTreeOverlayRecorded(
       root,

@@ -1,13 +1,16 @@
 FROM node:22.24.0-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63
 
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends libnss3-tools \
-  && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /suite
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --ignore-scripts \
   && npx playwright install --with-deps chromium
+
+ARG NSS_VERSION=2:3.87.1-1+deb12u4
+# Fail closed when Debian publishes a newer candidate; do not silently downgrade.
+RUN apt-get update \
+  && test "$(apt-cache policy libnss3-tools | awk '/Candidate:/ {print $2}')" = "$NSS_VERSION" \
+  && apt-get install -y --no-install-recommends "libnss3-tools=$NSS_VERSION" "libnss3=$NSS_VERSION" \
+  && rm -rf /var/lib/apt/lists/*
 
 COPY . .
 ENV NODE_EXTRA_CA_CERTS=/certs/ca.crt

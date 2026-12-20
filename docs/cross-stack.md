@@ -41,9 +41,14 @@ Prerequisites: Git with archive support, `tar`, Node.js 22.24.0 (see `.nvmrc`), 
 containers on Windows (or Docker Engine on Linux), and Docker Compose supporting
 `!reset`, `!override` and `up --wait`. Root repository dependencies must already be
 installed for the coordinator's existing dotenv helper. First builds require
-registry/npm/Ubuntu package access; running services have internal-only networks.
+registry/npm/Debian package access; running services have internal-only networks.
 Runner, Node, database, storage and Moto bases are pinned by digest; Playwright
-uses an exact package version and integrity lockfile. NSS tools are version pinned.
+uses an exact package version and integrity lockfile. Bookworm `libnss3-tools`
+and `libnss3` are pinned together to `2:3.87.1-1+deb12u4`, the verified Debian
+security candidate. The build rejects a newer candidate instead of silently
+retaining an outdated pin; update both after reviewing Debian security updates.
+See [Debian packages](https://packages.debian.org/bookworm/libnss3-tools) and the
+[security tracker](https://security-tracker.debian.org/tracker/source-package/nss).
 
 From the backend repository, use the same command in PowerShell or a Linux shell:
 
@@ -304,6 +309,15 @@ checks, builds only the runner, and uses new versioned fixture/runner/observer
 jobs. Shared application services, storage and database volumes are reused.
 Each iteration provisions fresh datasets; prior failed datasets are retained.
 Use this explicit development operation rather than acceptance retries.
+
+Initial preparation and revisions share execution snapshot, Compose generation
+and Linux guard helpers. Each selected suite retains its exact client services
+and subnet when versioned jobs are introduced. A revision records its own suite,
+checks, overlay and verification hashes plus `execution-source.json`; that
+revision's source manifest is mounted read-only at `/execution-source.json` in
+its runner. The original source manifest stays intact. The browser acceptance
+records the source actually verified by preflight. `resume` uses the active
+revision's retained image, overlay, jobs and source mount without rebuilding.
 
 Shutdown evidence retains all historical job failures. For a rental iteration,
 `currentAttemptVerified` separately requires the current jobs and application
