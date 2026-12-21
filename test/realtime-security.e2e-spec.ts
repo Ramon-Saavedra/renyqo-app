@@ -14,9 +14,7 @@ function handshakeError(socket: Socket): Promise<HandshakeError> {
     socket.once('connect', () =>
       reject(new Error('expected handshake to fail')),
     );
-    socket.once('connect_error', (error: Error) =>
-      resolve(error as HandshakeError),
-    );
+    socket.once('connect_error', (error: Error) => resolve(error));
     socket.connect();
   });
 }
