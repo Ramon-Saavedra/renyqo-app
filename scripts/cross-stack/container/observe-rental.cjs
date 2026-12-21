@@ -67,7 +67,12 @@ async function main() {
           try {
             assert.deepEqual(
               proof.scenarios.map((s) => s.name).sort(),
-              require('./suites.cjs').phase3aScenarios.slice().sort(),
+              require('./suites.cjs')
+                .suite(process.env.CROSS_SUITE)
+                .scenarios.filter((id) =>
+                  require('./suites.cjs').phase3aScenarios.includes(id),
+                )
+                .sort(),
             );
           } catch {
             report.errors.push('Phase3A coverage incomplete');

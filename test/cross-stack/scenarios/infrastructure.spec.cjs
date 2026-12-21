@@ -11,8 +11,11 @@ const mark = (stage) =>
 test('phase1: trusted browser authentication, CSRF and actual WebSocket', async ({
   browser,
 }) => {
+  require('../support/client-network.cjs').beginClientCohort('infrastructure');
   const account = JSON.parse(readFileSync('/fixture/account.json', 'utf8'));
-  const context = await browser.newContext();
+  const context = await browser.newContext({
+    proxy: require('../support/client-network.cjs').clientProxy(),
+  });
   const page = await context.newPage();
   try {
     await expect
@@ -101,6 +104,13 @@ test('phase1: trusted browser authentication, CSRF and actual WebSocket', async 
     expect((await context.request.get(`${api}/api/v1/auth/me`)).status()).toBe(
       401,
     );
+    await require('../support/client-isolation.cjs').assertClientIsolation(
+      browser,
+      context,
+      api,
+      front,
+    );
+    mark('real-client-ip-isolation-and-production-login-quota-enforced');
   } finally {
     await context.close();
   }

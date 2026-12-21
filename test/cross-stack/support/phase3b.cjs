@@ -3,6 +3,7 @@ const { expect } = require('@playwright/test');
 const { fixture, login, checkpoint, diagnose } = require('./actors.cjs');
 
 async function setup(browser, name) {
+  require('./client-network.cjs').beginClientCohort(name);
   const accounts = fixture(name);
   const contexts = [];
   const provider = await login(browser, accounts.provider);

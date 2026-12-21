@@ -76,6 +76,7 @@ async function build(state, { docker, phase, save }) {
       '--name',
       `${state.project}-linux-checks`,
       ...labels,
+      ...require('./linux-guard.cjs').guardContainerArgs(),
       '--network',
       'none',
       '--mount',
@@ -83,18 +84,7 @@ async function build(state, { docker, phase, save }) {
       `${state.project}:backend`,
       'node',
       '--test',
-      '/verification/scripts/cross-stack/resources.test.cjs',
-      '/verification/scripts/cross-stack/manifest.test.cjs',
-      '/verification/scripts/cross-stack/shutdown.test.cjs',
-      '/verification/scripts/cross-stack/gateway.test.cjs',
-      '/verification/scripts/cross-stack/suite-registry.test.cjs',
-      '/verification/scripts/cross-stack/rental-shutdown.test.cjs',
-      '/verification/scripts/cross-stack/coverage.test.cjs',
-      '/verification/scripts/cross-stack/rental-event-evidence.test.cjs',
-      '/verification/scripts/cross-stack/phase3a-observer.test.cjs',
-      '/verification/scripts/cross-stack/phase3b-observer.test.cjs',
-      '/verification/scripts/cross-stack/realtime-admission.test.cjs',
-      '/verification/scripts/cross-stack/source-overlay.test.cjs',
+      ...require('./linux-guard.cjs').guardFiles(),
     ]);
     await docker(['start', '-a', helper.output.trim()], 'linux-tests');
     state.linuxGuardTestsPassed = true;

@@ -2,6 +2,7 @@ const { fixture, login } = require('./actors.cjs');
 const { publish, verifyWorkspace } = require('./listing-journey.cjs');
 const { apply } = require('./application-journey.cjs');
 async function createJourney(browser, name, contexts) {
+  require('./client-network.cjs').beginClientCohort(name);
   const accounts = fixture(name);
   const provider = await login(browser, accounts.provider);
   contexts.push(provider.context);
