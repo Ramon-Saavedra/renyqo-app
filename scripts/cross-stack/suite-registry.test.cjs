@@ -5,6 +5,15 @@ const { coverage } = require('../../test/cross-stack/coverage.cjs');
 const report = (titles) => ({
   suites: [{ specs: titles.map((title) => ({ title })) }],
 });
+test('minimal realtime reproduction cannot substitute for fourteen or thirty scenario acceptance', () => {
+  const diagnostic = suite('phase3a-realtime-repro');
+  assert.equal(diagnostic.required.length, 1);
+  assert.equal(
+    coverage(report(diagnostic.required), 'phase3a-focused').passed,
+    false,
+  );
+  assert.equal(coverage(report(diagnostic.required), 'phase3b').passed, false);
+});
 test('combined acceptance requires fourteen new scenarios and every original regression', () => {
   const original = suite('rental').required,
     all = suite('phase3a').required;

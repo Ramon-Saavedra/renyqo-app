@@ -1,12 +1,14 @@
 const { defineConfig } = require('@playwright/test');
+const suite = require('./suites.cjs').suite(process.env.CROSS_SUITE);
 module.exports = defineConfig({
   testDir: './scenarios',
-  testMatch: require('./suites.cjs').suite(process.env.CROSS_SUITE).match,
+  testMatch: suite.match,
+  grep: suite.grep ? new RegExp(suite.grep) : undefined,
   workers: 1,
   retries: 0,
   forbidOnly: true,
   failOnFlakyTests: true,
-  timeout: 60000,
+  timeout: suite.playwrightTimeoutMs ?? 60000,
   expect: { timeout: 15000 },
   reporter: [
     [

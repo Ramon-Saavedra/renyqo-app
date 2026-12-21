@@ -8,6 +8,8 @@ function save(manifest) {
 }
 function main() {
   save({ mode: 'execution', passed: false, stage: 'runner-initializing' });
+  const executionSource =
+    require('./execution-preflight.cjs').runExecutionPreflight();
   fs.mkdirSync('/private', { recursive: true });
   // Node trusts NODE_EXTRA_CA_CERTS; Chromium trusts this run's CA through NSS.
   fs.mkdirSync('/root/.pki/nssdb', { recursive: true });
@@ -80,6 +82,7 @@ function main() {
     executionExit,
   );
   manifest.runnerNode = process.version;
+  manifest.executionSource = executionSource;
   manifest.playwright = require('@playwright/test/package.json').version;
   manifest.completedAt = new Date().toISOString();
   manifest.suite = process.env.CROSS_SUITE || 'infrastructure';
@@ -113,8 +116,9 @@ if (fs.existsSync('/private/shutdown-probe-request.json')) {
 } else
   try {
     main();
-  } catch {
+  } catch (error) {
     save({ mode: 'execution', passed: false, stage: 'runner-failed' });
+    console.error(error instanceof Error ? error.message : String(error));
     console.error('PHASE1_RUNNER_FAILED');
     process.exitCode = 1;
   }

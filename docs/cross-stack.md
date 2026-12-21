@@ -1,14 +1,15 @@
-# Cross-Stack Phase 1 infrastructure
+# Cross-Stack validation infrastructure
 
-This is the permanent infrastructure smoke suite, owned by `renyqo-app`. It does
-not implement the complete rental lifecycle acceptance scenarios. Existing ACTIVE
-consideration/no-show policy, WAITING anonymity and deferred Provider fan-out are
-unchanged. Canonical verification decisions remain backend/API work for later
-acceptance scenarios; frontend decision integration is outside this phase.
+This permanent harness is owned by `renyqo-app`. It includes the original Phase 1
+smoke, Phase 2 rental lifecycle, Phase 3A application/viewing cohorts and Phase 3B
+Provider messaging/realtime acceptance described below. Historical phase sections
+describe their original scope; they do not imply that later coverage is absent.
+Current acceptance requires the complete suite on the recorded source pair.
 
 ## Architecture and source identity
 
-A dedicated Linux Playwright 1.65.2 runner uses a private HTTPS gateway at
+A dedicated Linux runner on Node.js 22.24.0 (Bookworm) installs Playwright 1.65.2
+Chromium at image build time. It uses a private HTTPS gateway at
 `cross-stack.test:3443` (Next.js) and `cross-stack.test:3444` (NestJS). Both browser
 and Next proxy resolve the same API URL through Docker DNS. Sharing the hostname
 retains host-only session cookies across ports; distinct origins still exercise
@@ -40,9 +41,14 @@ Prerequisites: Git with archive support, `tar`, Node.js 22.24.0 (see `.nvmrc`), 
 containers on Windows (or Docker Engine on Linux), and Docker Compose supporting
 `!reset`, `!override` and `up --wait`. Root repository dependencies must already be
 installed for the coordinator's existing dotenv helper. First builds require
-registry/npm/Ubuntu package access; running services have internal-only networks.
+registry/npm/Debian package access; running services have internal-only networks.
 Runner, Node, database, storage and Moto bases are pinned by digest; Playwright
-uses an exact package version and integrity lockfile. NSS tools are version pinned.
+uses an exact package version and integrity lockfile. Bookworm `libnss3-tools`
+and `libnss3` are pinned together to `2:3.87.1-1+deb12u4`, the verified Debian
+security candidate. The build rejects a newer candidate instead of silently
+retaining an outdated pin; update both after reviewing Debian security updates.
+See [Debian packages](https://packages.debian.org/bookworm/libnss3-tools) and the
+[security tracker](https://security-tracker.debian.org/tracker/source-package/nss).
 
 From the backend repository, use the same command in PowerShell or a Linux shell:
 
@@ -77,6 +83,42 @@ SIGINT/SIGTERM. An uncatchable host/process kill cannot promise automatic cleanu
 inspect ownership and run `stop` explicitly before any cleanup plan.
 
 ## Acceptance and evidence
+
+**Historical Task 06** delivered Cross-Stack infrastructure, rental lifecycle
+scenarios, Phase 3A cohorts and provider messaging coverage in code and
+documentation. **Phase 07** is the separate, currently pending operator
+acceptance gate: a full Cross-Stack run (`--suite phase3b`, thirty browser
+scenarios) must pass on the pinned backend/frontend SHAs before the phase is
+closed. Passing Phase 1 smoke or partial suites does not substitute for that
+end-to-end acceptance.
+
+Each browser cohort uses its own small internal CONNECT proxy and therefore a
+genuine Docker source address at the HTTPS gateway. TLS, cookies and request
+headers pass unchanged. The gateway derives forwarded addresses from the actual
+connection, never from a cohort routing header. Proxies only permit the private
+gateway's two HTTPS ports; they have no credentials, published ports, database
+clients, business services or outbox dispatchers. Their count follows the suite:
+14 for `phase3a-focused`, 30 cohort clients plus one negative-test control client
+for `phase3b`. The infrastructure scenario exhausts the real 30-login IP budget,
+checks 429/Retry-After, then proves a different real client IP is unaffected.
+
+Exactly one production API owns REST, sessions, WebSockets and outbox delivery.
+Additional full API replicas would compete for outbox rows while their socket
+registries remain process-local, losing delivery to clients on the main API.
+Rate limits stay unchanged and remain shared within each cohort. Every actor
+logs in through the real UI; no stored authenticated session cache is needed.
+Independent runner containers would also isolate addresses but require repeated
+browser startup and report merging. Per-cohort CONNECT clients retain one runner
+and the existing acceptance manifest without introducing shared realtime state.
+
+`phase3a-realtime-repro` selects only the existing `withdraw-active` scenario for
+diagnosis. Its one-scenario result cannot substitute for either acceptance suite.
+Before discovery, the runner verifies every suite file (including support,
+scenarios, package locks and preflight), the exact file set, suite selection,
+effective base Playwright settings, Node 22.24.0 and installed Chromium. Working
+tree source changes require the restricted explicit backend overlay; omitted,
+modified, additional or deleted inputs fail closed. Manifests distinguish baseline
+SHAs, product overlays and independently fingerprinted harness/configuration.
 
 The Phase 1 smoke performs real browser login, protected Applicant route access,
 Secure/HttpOnly/SameSite=Lax cookie checks, authenticated API access, missing-token
@@ -268,6 +310,15 @@ jobs. Shared application services, storage and database volumes are reused.
 Each iteration provisions fresh datasets; prior failed datasets are retained.
 Use this explicit development operation rather than acceptance retries.
 
+Initial preparation and revisions share execution snapshot, Compose generation
+and Linux guard helpers. Each selected suite retains its exact client services
+and subnet when versioned jobs are introduced. A revision records its own suite,
+checks, overlay and verification hashes plus `execution-source.json`; that
+revision's source manifest is mounted read-only at `/execution-source.json` in
+its runner. The original source manifest stays intact. The browser acceptance
+records the source actually verified by preflight. `resume` uses the active
+revision's retained image, overlay, jobs and source mount without rebuilding.
+
 Shutdown evidence retains all historical job failures. For a rental iteration,
 `currentAttemptVerified` separately requires the current jobs and application
 services to pass the unchanged shutdown classifier, all owned resources to be
@@ -368,9 +419,10 @@ visibility. The existing Phase 2 negative mutation probes remain mandatory.
 and viewing events from real authenticated WebSockets. The legacy lifecycle
 event collection stays compatible with Phase 2. New observers are armed before
 the operation and require the relevant event before accepting an authoritative
-HTTP refetch. Provider fan-out is deferred and is not an acceptance requirement.
+HTTP refetch. Provider fan-out was outside this historical Phase 3A scope; it is
+mandatory in the Phase 3B cohorts above.
 Transport open/acknowledgement/error/close timestamps remain in private diagnostics.
-All browser contexts share the gateway IP. Actor admission observes actual socket
+Within each cohort, actor admission observes actual socket
 attempts and waits for their rolling 60-second window when the 40-attempt budget
 is occupied, leaving headroom below the unchanged production limit of 60.
 This condition-based scheduling is recorded in `realtime-admission.jsonl`;
