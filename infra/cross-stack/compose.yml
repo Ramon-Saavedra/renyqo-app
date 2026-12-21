@@ -84,6 +84,7 @@ services:
       - ${CROSS_FIXTURE}:/fixture:ro
       - ${CROSS_BROWSER}:/private
       - ${CROSS_EVIDENCE}:/evidence
+      - ${CROSS_EXECUTION_SOURCE}:/execution-source.json:ro
     networks: [runtime]
     labels: *labels
   observer:
